@@ -1,0 +1,42 @@
+{
+  "checked_at": "2026-08-25 20:14:02.019847+00:00",
+  "tour_id": 24866,
+  "round": 2,
+  "deadline": "2026-08-28 17:29:03.066740+00:00",
+  "module": "4-4-2",
+  "xi": [
+    746,
+    9114,
+    1018,
+    2016,
+    751,
+    1042,
+    1477,
+    983,
+    14567,
+    7849,
+    12738
+  ],
+  "bench": [
+    1034,
+    748,
+    9739,
+    644,
+    1775,
+    9184,
+    3298,
+    7818,
+    536
+  ],
+  "reasoning": "4-4-2 is the only shape where all eleven slots can be filled by men FFS actually predicts to start: no true trequartista in the squad kills the 4-3-1-2/4-4-1-1 options, and there is only one predicted-starting winger (Ngumoha), which rules out 4-3-3's two W/A slots. The back four of Kayode, Gabriel, Lacroix and Robertson averages well above the 8.0 max_avg_def_score band, banking the +5 defence bonus while spreading across four clubs. Close calls: Alisson (Newcastle away) over Petrovic (Man City away) in goal, Lacroix over Van Dijk on average, and Gallagher benched for Maatsen at E to keep the two Pc strikers on.",
+  "warnings": [
+    "FFS page was last updated Fri 21 Aug and its 'Next Match' lines read like the previous matchday, so lineups may have shifted before the Fri 28 Aug deadline \u2014 recheck before kick-off.",
+    "Jacquet is in Liverpool's predicted XI but FFS flags real doubt over his readiness for a full competitive start (first action since February, 45 mins v Como) \u2014 Araujo is the deputy, hence he is bench only.",
+    "Not predicted to start and therefore excluded: Fofana (suspended), Doku (calf, out), Mudryk, Martinelli, Nico Gonzalez, Mamardashvili, Gusto and Hato (behind James/Colwill/Lacroix), Cunha (FFS says he may miss out), Woltemade (Osula/Wissa favoured), Chris Wood (Igor Jesus preferred).",
+    "Igor Thiago faces Tottenham and Igor Jesus faces Leeds \u2014 both home, but two Pc up front means fewer defensive-bonus contributors if either is hooked early.",
+    "Petrovic is the only bench keeper; if Alisson is a late scratch at Newcastle, cover comes from a Bournemouth side away at Man City."
+  ],
+  "submitted": false,
+  "dry_run": false,
+  "cost_usd": 0.3466
+}

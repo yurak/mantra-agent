@@ -1,0 +1,36 @@
+{
+  "checked_at": "2026-08-25 20:18:20.110161+00:00",
+  "tour_id": 23520,
+  "round": 2,
+  "deadline": "2026-08-28 17:14:04.424947+00:00",
+  "module": "4-3-1-2",
+  "xi": [
+    4834,
+    1304,
+    57,
+    251,
+    3458,
+    7696,
+    2268,
+    4314,
+    9434,
+    7154,
+    717
+  ],
+  "bench": [
+    210,
+    12822,
+    779,
+    5486,
+    439,
+    168,
+    4446,
+    5872,
+    2826
+  ],
+  "reasoning": "4-3-1-2 is the only shape that fields every player Fantacalcio.it explicitly lists in a probable XI: Butez, Vojvoda, Rrahmani and Kamara are all 90% starters, Perrone 90%, Modric 80%, Paz 90% and Hojlund 90%, and the back four averages ~8.9 which clears the max_avg_def_score band for the +5 bonus. The close calls were Kean (55% in the ballottaggio with Pellegrino, kept because he is the only other A/Pc who is listed in an XI) and the C slot, where I took Ederson over Ferguson since Bologna's midfield is unverified and Ferguson has appeared on recent unavailability tables; De Bruyne was left out because the source has him on the Napoli bench (45% vs Anguissa's 55%) despite his 12.0 average.",
+  "warnings": [],
+  "submitted": true,
+  "dry_run": false,
+  "cost_usd": 2.6666
+}

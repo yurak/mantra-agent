@@ -1,0 +1,40 @@
+{
+  "_comment": "Keyed by Mantra tournament_id. Leagues are discovered from the logged-in account, so joining a new league needs no change here unless it is a competition we have never played.",
+  "tournaments": {
+    "2": {
+      "competition": "English Premier League",
+      "source": "https://www.fantasyfootballscout.co.uk/team-news",
+      "allowed_domains": [
+        "fantasyfootballscout.co.uk"
+      ],
+      "guidance": "Fantasy Football Scout publishes a predicted XI, an Out/Suspended list, a Doubts list with percentages, and a Next Match line per club. On this source a doubt percentage is the chance of MISSING the match - higher means less likely to play."
+    },
+    "1": {
+      "competition": "Serie A",
+      "source": "https://www.fantacalcio.it/probabili-formazioni-serie-a",
+      "allowed_domains": [
+        "fantacalcio.it",
+        "sosfanta.com",
+        "fantacampione.com"
+      ],
+      "guidance": "Italian probabili formazioni list ballottaggi (head-to-head selection battles) with percentages. Here a higher percentage means MORE likely to start - the opposite of the English convention. If the primary source is paywalled or empty, try the fallbacks.",
+      "fallbacks": [
+        "https://www.sosfanta.com/probabili-formazioni",
+        "https://www.fantacampione.com/probabili-formazioni"
+      ]
+    },
+    "15": {
+      "competition": "Ukrainian Premier League",
+      "source": "https://upl.ua/ua/people/suspensions",
+      "extra_sources": [
+        "https://upl.ua/ua"
+      ],
+      "allowed_domains": [
+        "upl.ua",
+        "football24.ua"
+      ],
+      "guidance": "The Ukrainian Premier League has no predicted-lineups publisher. The suspensions page is authoritative: anyone with matches remaining is OUT. For everyone else infer likely starters from the appearances column (appearances / appearances_max is the share of possible matches played) and average score, and use the calendar for fixtures. Flag in warnings that starters here are inferred, not published."
+    }
+  },
+  "exclude_teams": []
+}
