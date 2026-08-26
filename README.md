@@ -22,6 +22,44 @@ league is missing, nothing errors, and the lineup is simply never set.
 A league in a competition with no entry here is reported as skipped rather than
 dropped quietly. `exclude_teams` opts a team out.
 
+## How a run flows
+
+There is no agent loop. The steps never vary, so the code decides the order and
+the model is asked exactly one question.
+
+```
+cron :17 hourly
+└── run.py
+    ├── oracle.login()                 Devise login
+    ├── discover.my_leagues()          profile → owned teams → league + tournament
+    └── per league:
+        ├── league_meta()              /api/leagues/{id}.json
+        ├── first_actionable()         candidate tours [link, link+1]
+        │   └── tour_state()           /tours/{id} → countdown + our fixture flag
+        │       └── (only if open and unset) /lineups/new
+        │
+        ├── due()? ── no ──▶ return    ← where almost every run stops, at no cost
+        │
+        ├── data.roster()              /api/players.json
+        ├── pick()                     ◀── the one model call
+        │   ├── web_fetch (server-side, at most 2)
+        │   ├── structured output → module, xi, bench, reasoning, warnings
+        │   └── validate() → on failure, one repair round, then give up
+        │
+        ├── submit_lineup.py           POST when new, PATCH when replacing
+        ├── lineup_is_set()            confirm it landed, rather than trust the redirect
+        └── record()                   state/<league>.json
+```
+
+The gate sits *before* the model, which is why an hourly schedule is free: a run
+that finds nothing due makes two HTTP requests per league and stops. An agent
+loop would have to ask the model whether there is anything to do, and pay for
+the answer every hour.
+
+What the model actually decides is the part that does not reduce to rules:
+whether to start a player carrying a 75% doubt, whether a back line is worth
+chasing the defence bonus for, which side of a ballottaggio to take.
+
 ## How it decides when
 
 Mantra renders a countdown on `/tours/{id}` while a round accepts lineups. The block's
