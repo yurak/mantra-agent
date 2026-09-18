@@ -1,9 +1,15 @@
 name: lineups
 
-# Hourly, on an off-minute: every repo that asks for "hourly" gets :00, and
-# GitHub delays scheduled runs under load. With a 3-hour window that slack is
-# harmless, and a missed hour is picked up by the next one.
+# The real clock is an external cron service POSTing a repository_dispatch, because
+# GitHub does not keep the schedule below: it delays runs under load and drops the
+# ones whose delay overruns the next hour. Measured over 16 days this cron asked for
+# 24 runs a day and got 6, averaging 3.9h apart and peaking at 6.7h -- wider than the
+# 2h35m submission window, so whole rounds can fall through it. The schedule stays as
+# a backstop and as the keepalive; repository_dispatch takes no inputs, so an external
+# caller cannot accidentally land on the --check default and no-op forever.
 on:
+  repository_dispatch:
+    types: [lineups]
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:

@@ -70,8 +70,9 @@ anywhere in this repo.
 
 A run does nothing at all unless a round is open, has a published deadline between
 40 minutes and 3¼ hours away, and has no lineup yet — the same condition the site itself
-uses to decide whether to nag you on Telegram. Because it's a window rather than an
-instant, an hourly schedule gets two or three attempts and a delayed run heals itself.
+uses to decide whether to nag you on Telegram. It's a window rather than an instant, so
+a poller that actually fires hourly gets two or three attempts and a delayed run heals
+itself. That is why the clock has to be external: see below.
 
 ## How it decides who
 
@@ -97,7 +98,7 @@ pointed at by `MANTRA_CREDENTIALS`. Never commit either.
 
 ## Deployment
 
-GitHub Actions, hourly at `:17`. Three repository secrets:
+GitHub Actions, driven by an external cron service. Three repository secrets:
 
 - `MANTRA_EMAIL`, `MANTRA_PASSWORD` — the Mantra login the lineups are submitted under
 - `ANTHROPIC_API_KEY` — a key from its own Console workspace, with auto-reload off so
@@ -106,6 +107,54 @@ GitHub Actions, hourly at `:17`. Three repository secrets:
 Each acted-on round writes a decision record to `state/`, which the workflow commits.
 That doubles as the keepalive that stops GitHub disabling the schedule after 60 days of
 repo inactivity.
+
+### Why the clock is external
+
+The workflow carries a `cron: '17 * * * *'`, but GitHub does not honour it. It delays
+scheduled runs under load and drops the ones whose delay overruns the next hour, and
+there is no retry. Measured over the 16 days from 2 to 18 September 2026, this cron
+asked for 24 runs a day and got 6:
+
+| | |
+|---|---|
+| average gap | 3.9h |
+| longest gap | 6.7h |
+| shortest gap | 1.7h |
+
+The submission window is 2h35m wide. A 6.7h gap steps clean over it, so a round gets no
+attempt at all and nothing anywhere reports a failure — every run is green, because a run
+that never happened cannot be red. The schedule stays as a backstop, and an external cron
+service provides the real clock by POSTing a `repository_dispatch` every hour.
+
+Anything that can make an hourly HTTP request will do; [cron-job.org](https://cron-job.org)
+is the free zero-infrastructure option:
+
+```
+URL     https://api.github.com/repos/yurak/mantra-agent/dispatches
+Method  POST
+Headers Authorization: Bearer <PAT>
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: 2022-11-28
+Body    {"event_type": "lineups"}
+Every   hour, at :17
+```
+
+The PAT is a fine-grained token scoped to this repository alone with **Contents:
+read and write** — that one permission is what `repository_dispatch` needs, and it is
+strictly less than the `workflow_dispatch` route would cost. Set an expiry and a calendar
+reminder: an expired token fails silently, exactly like the schedule it replaced.
+
+A successful POST returns `204 No Content` and no body. To confirm the whole path
+end-to-end, fire one by hand and watch the run appear:
+
+```sh
+gh api repos/yurak/mantra-agent/dispatches -f event_type=lineups
+gh run list --limit 3
+```
+
+`repository_dispatch` deliberately takes no inputs. The **Run workflow** button in the
+Actions UI still defaults to `--check`, so a curious click stays harmless, but an
+external caller cannot land on that default and quietly no-op forever.
 
 Budget: hosting is free (private-repo Actions minutes), and at roughly $0.50 per lineup
 across ~17 lineups a month the model spend lands near $10.
