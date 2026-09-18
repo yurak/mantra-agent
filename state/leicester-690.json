@@ -1,0 +1,43 @@
+{
+  "checked_at": "2026-09-18 14:17:16.050575+00:00",
+  "tour_id": 21355,
+  "round": 5,
+  "deadline": "2026-09-18 17:29:44.288673+00:00",
+  "module": "3-4-1-2",
+  "xi": [
+    1,
+    2263,
+    605,
+    9739,
+    4119,
+    7307,
+    3301,
+    9436,
+    1143,
+    5114,
+    7849
+  ],
+  "bench": [
+    4459,
+    5462,
+    1018,
+    3660,
+    967,
+    6050,
+    8376,
+    14567,
+    3076
+  ],
+  "reasoning": "3-4-1-2 is the only shape that fields eleven players who all appear in Fantasy Football Scout's predicted XIs while still getting Palmer into a true T slot \u2014 the M-slot modules would have forced in Sangare (whose club label here conflicts with the source) or Henderson (75% doubt, benched). The back five of Gvardiol, Dunk, Jacquet, Nunes and Hall averages 8.23, clearing the 8.0 max_avg_def_score band for the full +5, and Semenyo drops into A/Pc alongside Igor Thiago so no verified starter is wasted. Closest calls: Jacquet/Miley in over Rudoni and Anthony (both nailed but locked out by slot tokens), and leaving Joao Pedro out despite his 9.35 average.",
+  "warnings": [
+    "Joao Pedro (967) is a 50% doubt and is NOT in Chelsea's predicted XI (Welbeck and Rogers start at Brentford) \u2014 benched despite his high average.",
+    "Sangare (6050) is listed here as NFO but the source has Sangar\u00e9 starting for Brentford; Forest's predicted XI does not contain him, so his club data looks stale. Bench only.",
+    "Dorgu (8376) is not in United's predicted XI, but Shaw carries a 75% chance of missing at Fulham \u2014 Dorgu could be a late promotion, so he is high on the bench.",
+    "Out/not starting: Baleba (MUT, out), Dan Burn (NEW, out), Henderson (CHE, 75% doubt and not in XI), Sarr (CRY, not in Palace XI), Ngumoha (LIV, not in XI). Bettinelli and Rulli score nothing behind Donnarumma.",
+    "Three Man City assets (Donnarumma, Gvardiol, Nunes) are correlated, but the fixture is Sunderland at home, so the clean-sheet risk is acceptable; Jacquet is a young CB and could be rotated at Bournemouth.",
+    "Source last updated Thu 17th Sep \u2014 re-check the page after Friday press conferences before the 20:30 deadline."
+  ],
+  "submitted": true,
+  "dry_run": false,
+  "cost_usd": 0.3731
+}
