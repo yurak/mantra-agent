@@ -408,7 +408,8 @@ def main():
                      "or create /Users/yuriikuzhii/projects/fanta/credentials (chmod 600) "
                      "with email=…/password=…")
         sess.login(*creds)
-        print(f"auth        : logged in as {creds[0]}")
+        # The account email stays out of the output: it ends up in CI logs.
+        print("auth        : logged in with email + password")
 
     # If --tour-id is provided, probe the new-form for that tour first.
     # The new-form either renders the create form (if no lineup yet) or redirects to

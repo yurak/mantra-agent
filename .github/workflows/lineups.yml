@@ -7,6 +7,10 @@ name: lineups
 # 2h35m submission window, so whole rounds can fall through it. The schedule stays as
 # a backstop and as the keepalive; repository_dispatch takes no inputs, so an external
 # caller cannot accidentally land on the --check default and no-op forever.
+#
+# No pull_request trigger, on purpose: this job holds the Mantra login and the
+# Anthropic key, so code from a fork must never run here. Tests for PRs live in
+# ci.yml, which has no secrets.
 on:
   repository_dispatch:
     types: [lineups]
@@ -48,7 +52,11 @@ jobs:
           MANTRA_EMAIL: ${{ secrets.MANTRA_EMAIL }}
           MANTRA_PASSWORD: ${{ secrets.MANTRA_PASSWORD }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python run.py ${{ github.event.inputs.extra_args }}
+          # Passed through the environment, never spliced into the script text:
+          # an input interpolated with ${{ }} is shell code, not an argument.
+          EXTRA_ARGS: ${{ github.event.inputs.extra_args }}
+        # Word splitting on $EXTRA_ARGS is intended ("--league epl --force").
+        run: python run.py $EXTRA_ARGS
 
       # Committing the decision record doubles as the keepalive that stops
       # GitHub disabling this schedule after 60 days of no repo activity.
