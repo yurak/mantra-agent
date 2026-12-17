@@ -7,7 +7,7 @@ finds no open deadline costs no model tokens at all — the gate is pure HTTP.
     ./run.py --check                 what would happen, no model, no submit
     ./run.py --dry-run               pick a lineup, print it, do not submit
     ./run.py                         pick and submit anything inside its window
-    ./run.py --league epl --force    ignore the window (testing / manual catch-up)
+    ./run.py --league <key> --force  ignore the window (testing / manual catch-up)
 """
 
 import argparse

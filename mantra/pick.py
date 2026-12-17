@@ -2,7 +2,7 @@
 
 Deliberately not an agent loop: the data a lineup decision needs is one squad
 table plus one predicted-lineups page, so the model gets both up front and
-answers once. That is what keeps a round inside a few cents instead of a dollar.
+answers once — at most twice, if the first answer fails validation.
 """
 
 import json

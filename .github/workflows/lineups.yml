@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       extra_args:
-        description: 'Arguments for run.py (e.g. --check, --dry-run, --league epl --force)'
+        description: 'Arguments for run.py (e.g. --check, --dry-run, --league <league-key> --force)'
         required: false
         default: '--check'
 
