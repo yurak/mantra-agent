@@ -156,7 +156,7 @@ Keep total response under ~90 lines. No "Step 1…" headers in the final output 
 
 This step runs **only if the user passed `submit=1`**. Otherwise stop after Step 8.
 
-Mantra has no public write API, but the authenticated form at `/teams/{team_id}/lineups/{lineup_id}/edit?team_module_id={mod_id}` accepts a standard Rails PATCH submission. The skill ships with `submit_lineup.py` (in this skill's directory) that handles auth, CSRF, slot discovery, and POST. The script is shared across all three Mantra skills (PL/Serie A/UPL) — Mantra's lineup endpoints are uniform across tournaments.
+Mantra has no public write API, but the authenticated form at `/teams/{team_id}/lineups/{lineup_id}/edit?team_module_id={mod_id}` accepts a standard Rails PATCH submission. The repo ships `mantra/submit_lineup.py`, which handles auth, CSRF, slot discovery, and POST. The script is shared across all three Mantra skills (PL/Serie A/UPL) — Mantra's lineup endpoints are uniform across tournaments.
 
 **PATCH (update) vs POST (create) — auto-detected:**
 - **PATCH** is used when a lineup record already exists for the upcoming tour. Discovery walks `/api/teams/{id}` → league → tour → match → existing `/teams/{id}/lineups/{lineup_id}` link.
@@ -166,12 +166,12 @@ Mantra has no public write API, but the authenticated form at `/teams/{team_id}/
 
 1. `MANTRA_COOKIE` env var — full Cookie header (`remember_user_token=…; _fanta_session=…`) copied from browser DevTools. Skips login entirely. Best when the user is debugging or the credentials file isn't available.
 2. `MANTRA_EMAIL` + `MANTRA_PASSWORD` env vars — script does a Devise login flow (`GET /users/sign_in` → scrape CSRF → POST credentials with `remember_me=1`).
-3. **Credentials file** — preferred for routine use. Default locations checked in order: `$MANTRA_CREDENTIALS` (if set) → `/Users/yuriikuzhii/projects/fanta/credentials` (preferred — in repo, `.gitignore`'d) → `~/.config/mantra/credentials` → `~/.mantra-credentials`. Format is plain `KEY=VALUE` per line, `#` comments allowed:
+3. **Credentials file** — preferred for routine use. Default locations checked in order: `$MANTRA_CREDENTIALS` (if set) → `~/.config/mantra/credentials` → `~/.mantra-credentials`. Format is plain `KEY=VALUE` per line, `#` comments allowed:
    ```
    email=you@example.com
    password=your-password
    ```
-   File mode must be `0600` (`chmod 600 /Users/yuriikuzhii/projects/fanta/credentials`); the script warns if it's wider but doesn't refuse. The script reads the file at runtime, never copies the password into argv, env-of-children, or logs.
+   File mode must be `0600` (`chmod 600 <path>`); the script warns if it's wider but doesn't refuse. The script reads the file at runtime, never copies the password into argv, env-of-children, or logs.
 
 The script never persists obtained cookies to disk — they live in memory for the duration of the run only.
 
@@ -190,7 +190,7 @@ The script never persists obtained cookies to disk — they live in memory for t
 2. Build the XI list as 11 round_player_ids in the order required by the chosen module (slots 0–10 — match the position composition table). Build the bench list as 9 round_player_ids (slots 11–19). The bench order matters only for tie-breaking on auto-substitution; sort by descending priority (best bench player first).
 3. Run a **dry-run first** to validate auth, parse the edit page, and confirm the payload assembles cleanly:
    ```bash
-   python3 .claude/skills/mantra-team-pick-ua/submit_lineup.py \
+   python3 mantra/submit_lineup.py \
      --team-id <team_id> \
      --module <e.g. 3-5-1-1> \
      --xi <11 comma-separated round_player_ids> \

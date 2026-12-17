@@ -141,10 +141,10 @@ Builder applies accepted swaps, submits, then runs the **authoritative post-subm
 
 ### Step 9 — Optional: submit
 
-Runs only if `submit=1`. Use the shared `.claude/skills/mantra-team-pick-ua/submit_lineup.py` with **two flags specific to fanta-cup**:
+Runs only if `submit=1`. Use the shared `mantra/submit_lineup.py` with **two flags specific to fanta-cup**:
 
 ```bash
-python3 .claude/skills/mantra-team-pick-ua/submit_lineup.py \
+python3 mantra/submit_lineup.py \
   --team-id <team_id> \
   --tour-id <tour_id> \
   --module <e.g. 3-4-3> \

@@ -102,7 +102,7 @@ Apply accepted swaps before submitting.
 
 Default dry-run, then `--submit` if clean. **Do NOT ask for confirmation** (pre-authorized — [[feedback-mantra-submit]]). `--tour-id` is REQUIRED (league.link lags); `--bench` is **5** (the script auto-detects slot count from the new-form and validates).
 ```bash
-python3 .claude/skills/mantra-team-pick-ua/submit_lineup.py \
+python3 mantra/submit_lineup.py \
   --team-id <team_id> --tour-id <tid> --module 3-4-3 \
   --xi  <11 round_player_ids, in slot order Por,Dc,Dc,Dc,E,E,MC,C,WA,WA,APc> \
   --bench <5 round_player_ids>            # add --submit on the second run
@@ -124,7 +124,7 @@ One Markdown table of all 16 slots — columns: `# | Slot | Player | Team | Matc
 - `round_player_id` = the `id` returned by `/slots`. Order the `--xi` list to match the 3-4-3 slot sequence; the script maps by position.
 - **CREATE always lands as 3-4-3, and national tours stay on 3-4-3 in practice** — so this skill never changes module. (Edge case only: to field a pure-`T` star via e.g. 3-4-2-1, the full PATCH/edit mechanics live in [[feedback-mantra-national-tours]] — create a valid 3-4-3 first, then `GET …/lineups/{lid}/edit?team_module_id=N` → fill misfit slots → PATCH, and verify the module on the SHOW page.)
 - A failed POST (e.g. per-team rule violated) silently 200-redirects to `/lineups/new` with no lineup created — the Step 9 SHOW check catches it.
-- Auth/creds: the shared `submit_lineup.py` handles login (env `MANTRA_COOKIE`, or `MANTRA_EMAIL`+`MANTRA_PASSWORD`, or a `KEY=VALUE` credentials file at `/Users/yuriikuzhii/projects/fanta/credentials`). Reuse its `Session` for the read-only `/slots`, new-form, and SHOW fetches too.
+- Auth/creds: the shared `submit_lineup.py` handles login (env `MANTRA_COOKIE`, or `MANTRA_EMAIL`+`MANTRA_PASSWORD`, or a `KEY=VALUE` credentials file pointed at by `$MANTRA_CREDENTIALS`). Reuse its `Session` for the read-only `/slots`, new-form, and SHOW fetches too.
 
 ## Related memory
 - [[project-mantra-active-league]] — unqualified "set lineup for round N" = WC league 571 / team 426.

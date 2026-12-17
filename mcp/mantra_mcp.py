@@ -17,9 +17,11 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-SKILL_DIR = Path("/Users/yuriikuzhii/projects/fanta/.claude/skills/mantra-team-pick-ua")
-sys.path.insert(0, str(SKILL_DIR))
-import submit_lineup as SL  # noqa: E402  (auth + submit logic live here)
+# Resolved from this file, so the server runs from any clone without setup.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SUBMITTER = REPO_ROOT / "mantra" / "submit_lineup.py"
+sys.path.insert(0, str(REPO_ROOT))
+from mantra import submit_lineup as SL  # noqa: E402  (auth + submit logic live here)
 
 ALL_POSITIONS = ["Por", "Dc", "Dd", "Ds", "E", "M", "C", "W", "T", "A", "Pc"]
 
@@ -208,7 +210,7 @@ def t_submit_lineup(team_id, tour_id, module, xi, bench, dry_run=True):
                 "message": ("blocked: call validate_lineup with this exact "
                             "tour_id/module/xi/bench and get ok=true before "
                             "submitting live (dry_run=false)")}
-    args = [sys.executable, str(SKILL_DIR / "submit_lineup.py"),
+    args = [sys.executable, str(SUBMITTER),
             "--team-id", str(team_id), "--tour-id", str(tour_id), "--module", module,
             "--xi", ",".join(str(x) for x in xi),
             "--bench", ",".join(str(x) for x in bench),

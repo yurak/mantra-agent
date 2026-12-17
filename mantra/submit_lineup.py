@@ -2,7 +2,7 @@
 """
 Submit a Mantra Football lineup via the authenticated form endpoint.
 
-Usage (called from the mantra-team-pick-ua skill):
+Usage (called by run.py, the MCP server and the skills):
 
     submit_lineup.py --team-id 874 \\
                      --module 3-5-1-1 \\
@@ -16,7 +16,6 @@ Auth precedence (first one found wins):
   2. MANTRA_EMAIL + MANTRA_PASSWORD env vars (login flow)
   3. Credentials file. Default search order:
         $MANTRA_CREDENTIALS (if set)
-        /Users/yuriikuzhii/projects/fanta/credentials   (preferred — in repo, .gitignore'd)
         ~/.config/mantra/credentials
         ~/.mantra-credentials
      Format (KEY=VALUE, # comments allowed):
@@ -405,7 +404,7 @@ def main():
         creds = load_credentials()
         if not creds:
             sys.exit("No auth available. Set MANTRA_COOKIE, or MANTRA_EMAIL+MANTRA_PASSWORD, "
-                     "or create /Users/yuriikuzhii/projects/fanta/credentials (chmod 600) "
+                     "or point MANTRA_CREDENTIALS at a credentials file (chmod 600) "
                      "with email=…/password=…")
         sess.login(*creds)
         # The account email stays out of the output: it ends up in CI logs.

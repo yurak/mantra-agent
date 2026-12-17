@@ -26,8 +26,8 @@ All HTTP uses the proven session from the UA skill's helper:
 
 ```python
 import sys, json, re
-sys.path.insert(0, "/Users/yuriikuzhii/projects/fanta/.claude/skills/mantra-team-pick-ua")
-import submit_lineup as S
+sys.path.insert(0, ".")  # run from the mantra-agent repo root
+from mantra import submit_lineup as S
 sess = S.Session(); sess.login(*S.load_credentials())
 st, final_url, html = sess.request("GET", "/leagues/431/auctions")
 ```

@@ -13,7 +13,7 @@ Accept any of:
 - Full URL: `https://mantrafootball.org/api/teams/23.json`
 - HTML URL: `https://mantrafootball.org/teams/23`
 - Bare ID: `23`
-- Optional `submit=1` — after computing the lineup, push it to Mantra via the shared `submit_lineup.py` (located in the sibling `mantra-team-pick-ua` skill directory). The script auto-detects whether to PATCH an existing lineup or POST a new one (CREATE flow) when no lineup record exists for the upcoming tour yet. Default is recommend-only.
+- Optional `submit=1` — after computing the lineup, push it to Mantra via the shared `mantra/submit_lineup.py` (paths are relative to the repo root). The script auto-detects whether to PATCH an existing lineup or POST a new one (CREATE flow) when no lineup record exists for the upcoming tour yet. Default is recommend-only.
 
 Extract team id and use `https://mantrafootball.org/api/teams/{id}.json`.
 
@@ -119,9 +119,9 @@ Keep total response under ~90 lines. No headers like "Step 1…" in the final ou
 
 Runs **only if the user passed `submit=1`**. Otherwise stop after Step 7.
 
-Use the shared `.claude/skills/mantra-team-pick-ua/submit_lineup.py` (same script handles PL/Serie A/UPL teams — Mantra's lineup endpoints are uniform across tournaments).
+Use the shared `mantra/submit_lineup.py` (same script handles PL/Serie A/UPL teams — Mantra's lineup endpoints are uniform across tournaments).
 
-Auth precedence (script-internal): `MANTRA_COOKIE` env → `MANTRA_EMAIL`+`MANTRA_PASSWORD` env → credentials file at `$MANTRA_CREDENTIALS` / `/Users/yuriikuzhii/projects/fanta/credentials` (preferred — in repo, `.gitignore`'d) / `~/.config/mantra/credentials` / `~/.mantra-credentials`.
+Auth precedence (script-internal): `MANTRA_COOKIE` env → `MANTRA_EMAIL`+`MANTRA_PASSWORD` env → credentials file at `$MANTRA_CREDENTIALS` / `~/.config/mantra/credentials` / `~/.mantra-credentials`.
 
 Module IDs are listed in the UA skill's Step 9 (same map for PL).
 
@@ -132,7 +132,7 @@ Module IDs are listed in the UA skill's Step 9 (same map for PL).
 Flow:
 1. Run dry-run first:
    ```bash
-   python3 .claude/skills/mantra-team-pick-ua/submit_lineup.py \
+   python3 mantra/submit_lineup.py \
      --team-id <team_id> --module <e.g. 4-4-2> \
      --xi <11 comma-separated round_player_ids> \
      --bench <9 comma-separated round_player_ids>
