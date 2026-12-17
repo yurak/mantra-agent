@@ -1,4 +1,19 @@
+# Python
 __pycache__/
 *.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets — never commit any of these
 credentials
+credentials.*
+*.credentials
+.mantra-credentials
 .env
+.env.*
+cookies.txt
+*.cookies
+
+# OS / editor
+.DS_Store
