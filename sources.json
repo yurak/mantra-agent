@@ -11,17 +11,11 @@
     },
     "1": {
       "competition": "Serie A",
-      "source": "https://www.fantacalcio.it/probabili-formazioni-serie-a",
+      "source": "https://www.sosfanta.com/lista-formazioni/probabili-formazioni-serie-a/",
       "allowed_domains": [
-        "fantacalcio.it",
-        "sosfanta.com",
-        "fantacampione.com"
+        "sosfanta.com"
       ],
-      "guidance": "Italian probabili formazioni list ballottaggi (head-to-head selection battles) with percentages. Here a higher percentage means MORE likely to start - the opposite of the English convention. If the primary source is paywalled or empty, try the fallbacks.",
-      "fallbacks": [
-        "https://www.sosfanta.com/probabili-formazioni",
-        "https://www.fantacampione.com/probabili-formazioni"
-      ]
+      "guidance": "SOS Fanta lists every Serie A match of the round on this one page. Per club: Titolari with a percentage each (the chance of STARTING - higher means more likely, the opposite of the English convention), Ballottaggi (head-to-head selection battles, e.g. '51% - 49% Bobcek - Raimondo' means the first name is the slight favourite), Panchina (bench, with the chance of starting), In dubbio (doubtful) and Indisponibili (out, with the injury and the round they are expected back). Treat anyone under Indisponibili as OUT for this round. Serie A clubs that are new this season (e.g. Frosinone, Monza) are covered here like any other. fantacalcio.it and gazzetta.it refuse Anthropic's fetcher (HTTP 403; gazzetta also in robots.txt), so they are deliberately not listed."
     },
     "15": {
       "competition": "Ukrainian Premier League",

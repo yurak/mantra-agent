@@ -168,32 +168,36 @@ def discover_lineup_id(sess, team_id):
     m = re.match(r"/tours/(\d+)", link)
     if not m:
         sys.exit(f"discover: league {league_id} has no /tours/N link (got {link!r})")
-    tour_id = m.group(1)
+    return lineup_id_on_tour(sess, team_id, m.group(1))
 
+
+def lineup_id_on_tour(sess, team_id, tour_id):
+    """Our lineup id for tour_id, or None if we have no lineup there.
+
+    The tour page links each fixture to /matches/N; our lineup link is on the
+    match page. Fixture blocks sit close together, so a window around a match
+    link can also catch a neighbour's team: try every candidate and keep the
+    one whose match page carries a lineup link for OUR team.
+    """
     status, _, html = sess.request("GET", f"/tours/{tour_id}")
     if status != 200:
         sys.exit(f"discover: /tours/{tour_id} → HTTP {status}")
-    # Each match block contains team links — find match whose block mentions our team_id.
-    match_id = None
-    for mid in sorted(set(re.findall(r"/matches/(\d+)", html))):
-        # Look 1500 chars in either direction of /matches/{mid} for /teams/{team_id}
-        for chunk in re.findall(rf".{{0,1500}}/matches/{mid}.{{0,1500}}", html, re.S):
-            if re.search(rf"/teams/{team_id}\b", chunk):
-                match_id = mid
-                break
-        if match_id:
-            break
-    if not match_id:
+    candidates = []
+    for mid in sorted(set(re.findall(r"/matches/(\d+)", html)), key=int):
+        windows = re.findall(rf".{{0,1500}}/matches/{mid}\b.{{0,1500}}", html, re.S)
+        if any(re.search(rf"/teams/{team_id}\b", w) for w in windows):
+            candidates.append(mid)
+    if not candidates:
         sys.exit(f"discover: no match in tour {tour_id} found for team {team_id}. Pass --lineup-id.")
-
-    status, _, html = sess.request("GET", f"/matches/{match_id}")
-    if status != 200:
-        sys.exit(f"discover: /matches/{match_id} → HTTP {status}")
-    m = re.search(rf"/teams/{team_id}/lineups/(\d+)", html)
-    if not m:
-        # Lineup not yet created — caller should branch into create flow.
-        return None
-    return m.group(1)
+    for mid in candidates:
+        status, _, page = sess.request("GET", f"/matches/{mid}")
+        if status != 200:
+            continue
+        m = re.search(rf"/teams/{team_id}/lineups/(\d+)", page)
+        if m:
+            return m.group(1)
+    # Lineup not yet created — caller should branch into create flow.
+    return None
 
 
 def get_csrf_and_tour(sess, team_id):
@@ -240,6 +244,11 @@ def get_new_form_for_tour(sess, team_id, tour_id, module_id=None):
         existing = re.search(rf'/teams/{team_id}/lineups/(\d+)', html)
         if existing:
             return {"existing_lineup_id": existing.group(1)}
+        # The page for a tour that already has our lineup carries no link to
+        # it: find it through the fixture instead.
+        found = lineup_id_on_tour(sess, team_id, tour_id)
+        if found:
+            return {"existing_lineup_id": found}
         sys.exit(f"create-fanta: GET {edit_url} returned no slot fields and no existing lineup link.")
     if slot_indices != list(range(len(slot_indices))):
         sys.exit(f"create-fanta: unexpected slot indices {slot_indices[:5]}…")

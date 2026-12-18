@@ -122,6 +122,21 @@ def submit(team_id, tour_id, module, xi, bench, live):
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
+def can_post(state, overwrite, now=None):
+    """Whether there is a lineup form to post to.
+
+    tour_state only probes the form when our fixture has no lineup yet, so for
+    a lineup that is already set "open" stays False even while the round takes
+    edits. --overwrite goes through the edit page instead; the countdown is the
+    clock for that, and the submitter fails loudly if the edit is refused.
+    """
+    if state.get("open"):
+        return True
+    if overwrite and state.get("already_set") and state.get("deadline"):
+        return state["deadline"] > (now or dt.datetime.now(dt.timezone.utc))
+    return False
+
+
 def _decision(state, tour_id, round_number, result, spend, submitted, dry_run, usage=()):
     tokens = lambda field: sum(getattr(u, field, 0) or 0 for u in usage)  # noqa: E731
     return {
@@ -213,7 +228,8 @@ def handle(sess, league, args, events):
     spend = cost_of(usage)
     print(f"[{key}] model calls: {len(usage)}, ≈${spend:.2f}")
 
-    if not state["open"]:
+    replacing = bool(state.get("already_set"))
+    if not can_post(state, args.overwrite):
         # Only reachable via --force: there is no lineup form on a closed tour,
         # so there is nothing to post to. The pick itself is still recorded.
         print(f"[{key}] tour is not open — pick recorded, nothing submitted")
@@ -231,8 +247,12 @@ def handle(sess, league, args, events):
         # A successful create redirects to the tour page with no lineup id in the
         # URL, which the submitter reads as failure. The fixture row is the
         # authority on whether the lineup is actually there.
+        # When replacing, the old lineup already shows there, so only the
+        # submitter's own verdict on the edit POST says whether it took.
         _, html = oracle.fetch(sess, f"/tours/{tour_id}")
         ok = oracle.lineup_is_set(html, team_id) is True
+        if replacing:
+            ok = ok and code == 0
         if ok:
             print(f"[{key}] submitted — lineup confirmed on the tour page")
             events.append((key, "submitted",
