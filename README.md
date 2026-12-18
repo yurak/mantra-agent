@@ -52,6 +52,8 @@ Each one is in code, not in a prompt:
 | One repair round | `pick.MAX_ATTEMPTS = 2` | Submitting junk. Validation errors go back to the model once; a second failure raises instead of submitting. |
 | Post-submit check | `oracle.lineup_is_set()` | Trusting a redirect. Success is read off the tour page's fixture row, not inferred from where the POST landed. |
 | No overwrite by default | `run.py --overwrite` | `--force` replacing a lineup that was set by hand. |
+| Loud scraping failures | `oracle.Broken` | An expired session, an HTTP error, an empty profile or a countdown that no longer parses reading as "nothing to do" and leaving the run green. |
+| Alerts + dead-man's switch | `mantra/notify.py` | Nobody noticing a failed submit, a model warning, or a schedule that stopped firing altogether. |
 
 ### Which leagues
 
@@ -205,11 +207,22 @@ Console is the authority on the bill.
 
 ## Deployment
 
-GitHub Actions, driven by an external cron service. Three repository secrets:
+GitHub Actions, driven by an external cron service. Three required repository secrets:
 
 - `MANTRA_EMAIL`, `MANTRA_PASSWORD` — the Mantra login the lineups are submitted under
 - `ANTHROPIC_API_KEY` — a key from its own Console workspace, with auto-reload off so
   prepaid credit is a real ceiling rather than an estimate
+
+Three more are optional; unset means silent:
+
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — one message per run that submitted, failed
+  or warned about something
+- `HEALTHCHECK_URL` — a [healthchecks.io](https://healthchecks.io) ping URL, hit at the end
+  of every run (at `/fail` when it failed). Set the check's period to 1 hour and its grace
+  to 1 hour, and it alerts when runs stop arriving: the one failure a run cannot report
+
+Dry runs write to `state/dry-run/`, which is not committed, so they never replace the
+record of a lineup that was actually submitted.
 
 Each acted-on round writes a decision record to `state/`, which the workflow commits.
 That doubles as the keepalive: GitHub disables scheduled workflows in a public

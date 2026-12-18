@@ -79,9 +79,12 @@ def replayable(league_key, tour_id):
     return saved
 
 
-def record(league_key, payload):
-    STATE_DIR.mkdir(exist_ok=True)
-    path = STATE_DIR / f"{league_key}.json"
+def record(league_key, payload, dry_run):
+    """Write a decision. A dry run goes to state/dry-run/, never over the live
+    record: that file is what --replay resubmits and what the ledger bills."""
+    folder = STATE_DIR / "dry-run" if dry_run else STATE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{league_key}.json"
     path.write_text(json.dumps(payload, indent=2, default=str) + "\n")
     return path
 
@@ -100,7 +103,8 @@ def submit(team_id, tour_id, module, xi, bench, live):
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
-def _decision(state, tour_id, round_number, result, spend, submitted, dry_run):
+def _decision(state, tour_id, round_number, result, spend, submitted, dry_run, usage=()):
+    tokens = lambda field: sum(getattr(u, field, 0) or 0 for u in usage)  # noqa: E731
     return {
         "checked_at": dt.datetime.now(dt.timezone.utc),
         "tour_id": tour_id, "round": round_number,
@@ -109,6 +113,13 @@ def _decision(state, tour_id, round_number, result, spend, submitted, dry_run):
         "reasoning": result["reasoning"], "warnings": result["warnings"],
         "submitted": submitted, "dry_run": dry_run,
         "cost_usd": round(spend, 4),
+        # Enough to explain an expensive round after the fact: a repair round
+        # or a resumed pause shows up as extra calls, a fallback fetch as input.
+        "model_calls": len(usage),
+        "input_tokens": tokens("input_tokens"),
+        "output_tokens": tokens("output_tokens"),
+        "cache_read_tokens": tokens("cache_read_input_tokens"),
+        "cache_write_tokens": tokens("cache_creation_input_tokens"),
     }
 
 
@@ -187,7 +198,8 @@ def handle(sess, league, args, events):
         # so there is nothing to post to. The pick itself is still recorded.
         print(f"[{key}] tour is not open — pick recorded, nothing submitted")
         record(key, _decision(state, tour_id, round_number, result, spend,
-                              submitted=False, dry_run=True))
+                              submitted=False, dry_run=True, usage=usage),
+               dry_run=True)
         return True
 
     code, output = submit(team_id, tour_id, result["module"],
@@ -211,7 +223,9 @@ def handle(sess, league, args, events):
             events.append((key, "failed", f"round {round_number}: submit failed: {last}"))
 
     record(key, _decision(state, tour_id, round_number, result, spend,
-                          submitted=ok and not args.dry_run, dry_run=args.dry_run))
+                          submitted=ok and not args.dry_run, dry_run=args.dry_run,
+                          usage=usage),
+           dry_run=args.dry_run)
     return ok
 
 
