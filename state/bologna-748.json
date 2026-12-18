@@ -1,8 +1,8 @@
 {
-  "checked_at": "2026-12-18 10:00:24.228930+00:00",
+  "checked_at": "2026-12-18 10:43:44.658348+00:00",
   "tour_id": 23534,
   "round": 16,
-  "deadline": "2026-12-18 15:59:39.509602+00:00",
+  "deadline": "2026-12-18 15:59:16.068393+00:00",
   "module": "4-2-3-1",
   "xi": [
     4834,
@@ -18,28 +18,30 @@
     6935
   ],
   "bench": [
-    7154,
     2729,
+    7154,
     7696,
     251,
     1304,
+    4314,
     210,
     168,
-    4314,
     439
   ],
-  "reasoning": "The primary fantacalcio.it page returned a stale, name-less cache (2019 matchday 1 shells with only role letters and old ballottaggi), so no round-16 predicted lineups could be verified and the fallback fetches were cut off by a tool limit \u2014 this XI is therefore built on squad data alone, favouring high appearance counts over raw price. 4-2-3-1 fits the squad best: it fields four defenders from four different clubs (Vinicius Wesley, Carlos Augusto, Rrahmani, Kamara) for a 7.86 defensive average, deep in the bonus band and nearly at the 8.0 ceiling, while still fitting both playmakers (De Bruyne as T, Nico Paz as T/W) behind Raimondo. The close calls were Bastoni (11/16 apps, Dc-only) losing out to Kamara at Ds, Berardi over Traore on the flank (13 apps vs 9), and a three-at-the-back 3-4-2-1 that scored virtually identically but with a weaker 7.73 defensive average.",
+  "reasoning": "4-2-3-1 is the only shape that fields all four of the high-scoring, nailed defenders (Vinicius 8.18, Carlos Augusto 8.22, Rrahmani 7.55, Kamara 7.48) for a back-line average of ~7.86, just shy of the 8.0 max band, while still using De Bruyne, Nico Paz and Raimondo in their natural slots. A three-at-the-back shape was the close call, but the only Dc trio available (Rrahmani/Bastoni/Troilo) averages just 7.34 and drops a full ~1.2 points of raw output. Berardi got the W/A slot over Traore on reliability (13/16 appearances vs 9/16) despite near-identical averages.",
   "warnings": [
-    "Primary source https://www.fantacalcio.it/probabili-formazioni-serie-a served an outdated cached page (Serie A 2019 matchday 1) with formation shells but no player names \u2014 no round-16 probabili formazioni were available there.",
-    "Both fallbacks (sosfanta.com, fantacampione.com) could not be retrieved: the fetch quota was exhausted. No starter, injury or suspension data was verified for ANY club in this squad.",
-    "No predicted lineup was invented: every pick rests on the supplied avg score and appearance counts only. Treat all starters as unconfirmed before the Fri 18:00 deadline.",
-    "FRO (Frosinone) and MNZ (Monza) are not Serie A clubs, so the requested source would not have covered Raimondo or Tornqvist in any case. Raimondo is the lone striker and is the single biggest unverified risk in the XI.",
-    "De Bruyne (NAP) carries real-world muscular-injury history this season; 13/16 apps in the data suggests he is playing, but confirm he is not rested amid Napoli's fixture congestion \u2014 if he is out, shift to 4-3-2-1 with Perrone in and Nico Paz/Berardi behind Raimondo.",
-    "Low-appearance names deliberately left out: Kean (4/16), Yildiz (2/16), Traore (9/16), Oulai (10/16), Spinazzola (9/16) \u2014 Spinazzola is benched only as the sole backup Ds and is himself a rotation risk.",
-    "Keeper slot is thin: Butez (12/16) is the only keeper with a usable average; Falcone is the bench keeper purely because he is nailed (15/16), Tornqvist (7/16) is not trusted.",
-    "Napoli exposure is limited to Rrahmani in defence plus De Bruyne, with Hojlund on the bench \u2014 no single-club back line stack, but a Napoli collapse would still hurt three slots."
+    "fantacalcio.it/probabili-formazioni-serie-a returned an archived 2019 page (Serie A giornata 1, last updated August 2019) with no round-16 lineups and no coverage of Como, Monza, Frosinone, Parma or Sassuolo as they appear in this squad; the two fallback sources (sosfanta, fantacampione) could not be fetched within the tool's fetch budget.",
+    "No starter, injury, suspension or fixture data was verified for ANY player in this XI \u2014 the selection is based purely on the supplied averages and appearance counts. Re-check all eleven against a live probabili formazioni page before the 18:00 Friday deadline.",
+    "Kean (4/16 apps), Yildiz (2/16) and Oulai (10/16) look like rotation/fitness risks on appearance data alone and were left out entirely; Tornqvist is the excluded second-choice keeper.",
+    "Spinazzola (9/16) and Traore (9/16) are low-appearance bench cover \u2014 if Berardi or Kamara is ruled out late, prefer promoting Vojvoda or Bastoni instead.",
+    "Bench is deliberately spread: two forwards, two midfielders, a centre-back, two full-backs, a wide attacker and the keeper; no two starting defenders share a club, so no single-team defensive stack."
   ],
-  "submitted": false,
-  "dry_run": true,
-  "cost_usd": 0.5247
+  "submitted": true,
+  "dry_run": false,
+  "cost_usd": 0.2848,
+  "model_calls": 1,
+  "input_tokens": 6,
+  "output_tokens": 6408,
+  "cache_read_tokens": 24767,
+  "cache_write_tokens": 17953
 }
