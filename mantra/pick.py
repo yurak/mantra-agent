@@ -9,11 +9,14 @@ import json
 
 import anthropic
 
-from .submit_lineup import MODULE_SLOTS
+from .rules import MODULE_SLOTS
 from .validate import validate
 
 MODEL = "claude-opus-5"
 MAX_ATTEMPTS = 2
+# A server tool (web_fetch) can end a turn with stop_reason "pause_turn"; the
+# turn is resumed by sending it back as-is. Each resume can pause again.
+MAX_CONTINUATIONS = 3
 
 # USD per million tokens for MODEL, with the cache multipliers applied.
 RATE_IN = 5.0
@@ -160,32 +163,25 @@ def pick(league, roster_rows, roster_table, round_number, deadline, client=None)
         "allowed_domains": league["allowed_domains"],
     }]
 
+    request = dict(
+        model=MODEL,
+        max_tokens=16000,
+        system=SYSTEM.format(modules=_modules_block()),
+        tools=tools,
+        thinking={"type": "adaptive"},
+        output_config={
+            "effort": "high",
+            "format": {"type": "json_schema", "schema": LINEUP_SCHEMA},
+        },
+        # The repair round resends everything the first answer read; caching
+        # makes that a cache read instead of a second full-price prompt.
+        cache_control={"type": "ephemeral"},
+    )
+
     usage = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        response = client.messages.create(
-            model=MODEL,
-            max_tokens=16000,
-            system=SYSTEM.format(modules=_modules_block()),
-            messages=messages,
-            tools=tools,
-            thinking={"type": "adaptive"},
-            output_config={
-                "effort": "high",
-                "format": {"type": "json_schema", "schema": LINEUP_SCHEMA},
-            },
-        )
-        usage.append(response.usage)
-        u = response.usage
-        print(f"    tokens: in={u.input_tokens} out={u.output_tokens} "
-              f"cache_read={getattr(u, 'cache_read_input_tokens', 0)}")
-
-        text = "".join(b.text for b in response.content if b.type == "text")
-        try:
-            result = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"model returned non-JSON: {text[:400]}") from exc
-
-        errors = validate(result["module"], result["xi"], result["bench"], roster_rows)
+        response = _turn(client, messages, request, usage)
+        result, errors = _check(response, roster_rows)
         if not errors:
             return result, usage
 
@@ -194,12 +190,59 @@ def pick(league, roster_rows, roster_table, round_number, deadline, client=None)
 
         # One repair round. Cheap, and almost always a slot-order slip rather
         # than a bad selection — so keep the analysis and fix the arrangement.
-        messages += [
-            {"role": "assistant", "content": text},
-            {"role": "user", "content":
-                "That lineup is invalid:\n- " + "\n- ".join(errors) +
-                "\n\nFix it and return the corrected lineup. Keep your player "
-                "selection where you can; reorder or swap only what the errors require."},
-        ]
+        # The whole assistant turn is already in messages, fetched pages
+        # included, so the repair is made with the evidence in front of it.
+        messages.append({"role": "user", "content":
+            "That lineup is invalid:\n- " + "\n- ".join(errors) +
+            "\n\nFix it and return the corrected lineup. Keep your player "
+            "selection where you can; reorder or swap only what the errors require."})
 
     raise RuntimeError("unreachable")
+
+
+def _turn(client, messages, request, usage):
+    """One assistant turn, resumed through pause_turn. Appends it to messages."""
+    for _ in range(MAX_CONTINUATIONS + 1):
+        response = client.messages.create(messages=messages, **request)
+        usage.append(response.usage)
+        u = response.usage
+        print(f"    stop={response.stop_reason} tokens: in={u.input_tokens} "
+              f"out={u.output_tokens} cache_read={getattr(u, 'cache_read_input_tokens', 0)}")
+        if messages[-1]["role"] == "assistant":
+            # A continuation extends the paused turn rather than starting one.
+            messages[-1]["content"] = list(messages[-1]["content"]) + list(response.content)
+        else:
+            messages.append({"role": "assistant", "content": list(response.content)})
+        if response.stop_reason == "refusal":
+            raise RuntimeError("model refused to pick a lineup")
+        if response.stop_reason != "pause_turn":
+            return response
+    raise RuntimeError(f"turn still paused after {MAX_CONTINUATIONS} continuations")
+
+
+def _final_text(content):
+    """The answer: the text after the last tool block, not narration before it."""
+    tail = []
+    for block in content:
+        if block.type == "text":
+            tail.append(block.text)
+        else:
+            tail = []
+    return "".join(tail)
+
+
+def _check(response, roster_rows):
+    """(result, errors). Errors are things a repair round can fix."""
+    text = _final_text(response.content)
+    if response.stop_reason == "max_tokens":
+        return None, ["the answer was cut off at max_tokens before it was complete; "
+                      "return only the lineup JSON, with shorter reasoning"]
+    try:
+        result = json.loads(text)
+    except json.JSONDecodeError:
+        return None, [f"the answer was not valid JSON (got {text[:200]!r}); "
+                      "return only the lineup JSON object"]
+    if not isinstance(result, dict) or not all(
+            k in result for k in ("module", "xi", "bench", "reasoning", "warnings")):
+        return None, ["the JSON is missing module, xi, bench, reasoning or warnings"]
+    return result, validate(result["module"], result["xi"], result["bench"], roster_rows)
