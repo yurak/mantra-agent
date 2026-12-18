@@ -52,6 +52,10 @@ jobs:
           MANTRA_EMAIL: ${{ secrets.MANTRA_EMAIL }}
           MANTRA_PASSWORD: ${{ secrets.MANTRA_PASSWORD }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional: alerts and the dead-man's switch. Unset means silent.
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
           # Passed through the environment, never spliced into the script text:
           # an input interpolated with ${{ }} is shell code, not an argument.
           EXTRA_ARGS: ${{ github.event.inputs.extra_args }}

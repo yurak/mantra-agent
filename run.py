@@ -17,7 +17,7 @@ import pathlib
 import subprocess
 import sys
 
-from mantra import data, discover, oracle
+from mantra import data, discover, notify, oracle
 from mantra.validate import bench_shape
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -112,7 +112,7 @@ def _decision(state, tour_id, round_number, result, spend, submitted, dry_run):
     }
 
 
-def handle(sess, league, args):
+def handle(sess, league, args, events):
     key, team_id = league["key"], league["team_id"]
     meta = oracle.league_meta(sess, league["league_id"])
     league = {**league, **{k: meta[k] for k in ("min_avg_def_score", "max_avg_def_score")}}
@@ -128,8 +128,10 @@ def handle(sess, league, args):
     when = f", deadline {state['deadline_label']}" if state["deadline_label"] else ""
     print(f"[{key}] round {round_number} tour {tour_id}{when}: {why}")
     if state.get("fixture_missing"):
-        print(f"[{key}] ⚠ our fixture is on neither tour {meta['active_tour_id']} "
-              f"nor {meta['active_tour_id'] + 1}")
+        msg = (f"our fixture is on neither tour {meta['active_tour_id']} "
+               f"nor {meta['active_tour_id'] + 1}")
+        print(f"[{key}] ⚠ {msg}")
+        events.append((key, "warning", msg))
 
     if state.get("already_set") and not args.overwrite:
         # --force is about ignoring the clock, not about overwriting a lineup
@@ -170,9 +172,11 @@ def handle(sess, league, args):
     print(f"[{key}] {result['reasoning']}")
     for w in result["warnings"]:
         print(f"[{key}] ⚠ {w}")
+        events.append((key, "warning", w))
     gaps = bench_shape(result["bench"], roster_rows)
     if gaps:
         print(f"[{key}] ⚠ bench does not cover: {', '.join(gaps)}")
+        events.append((key, "warning", f"bench does not cover: {', '.join(gaps)}"))
 
     from mantra.pick import cost_of
     spend = cost_of(usage)
@@ -199,8 +203,12 @@ def handle(sess, league, args):
         ok = oracle.lineup_is_set(html, team_id) is True
         if ok:
             print(f"[{key}] submitted — lineup confirmed on the tour page")
+            events.append((key, "submitted",
+                           f"round {round_number}: {result['module']}, confirmed on the tour page"))
         else:
-            print(f"[{key}] SUBMIT FAILED: {output.splitlines()[-1] if output else ''}")
+            last = output.splitlines()[-1] if output else ""
+            print(f"[{key}] SUBMIT FAILED: {last}")
+            events.append((key, "failed", f"round {round_number}: submit failed: {last}"))
 
     record(key, _decision(state, tour_id, round_number, result, spend,
                           submitted=ok and not args.dry_run, dry_run=args.dry_run))
@@ -233,18 +241,37 @@ def main():
     # error from a failed league appears above the lines that led to it.
     sys.stdout.reconfigure(line_buffering=True)
 
-    sess = oracle.login()
-    failures = []
-    for league in load_leagues(sess, args.league):
-        try:
-            if not handle(sess, league, args):
-                failures.append(league["key"])
-        except Exception as exc:  # noqa: BLE001 - one bad league must not stop the rest
-            print(f"[{league['key']}] ERROR: {exc}", file=sys.stderr)
-            failures.append(league["key"])
+    events, failures = [], []
+    try:
+        poll(args, events, failures)
+    finally:
+        # Reached on every exit, a failed login included: the watchdog must hear
+        # about a run that broke, and the person about what it did or could not do.
+        if events:
+            notify.telegram(notify.summary(events))
+        notify.heartbeat(ok=not failures)
 
     if failures:
         sys.exit(f"failed: {', '.join(failures)}")
+
+
+def poll(args, events, failures):
+    try:
+        sess = oracle.login()
+        leagues = load_leagues(sess, args.league)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - login exits on bad credentials
+        print(f"ERROR: {exc}", file=sys.stderr)
+        events.append(("run", "failed", f"could not log in or list leagues: {exc}"))
+        failures.append("login")
+        return
+    for league in leagues:
+        try:
+            if not handle(sess, league, args, events):
+                failures.append(league["key"])
+        except Exception as exc:  # noqa: BLE001 - one bad league must not stop the rest
+            print(f"[{league['key']}] ERROR: {exc}", file=sys.stderr)
+            events.append((league["key"], "failed", str(exc)))
+            failures.append(league["key"])
 
 
 if __name__ == "__main__":
