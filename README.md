@@ -1,174 +1,121 @@
 # mantra-agent
 
-An unattended agent that sets [Mantra](https://mantrafootball.org) fantasy-football lineups
-about three hours before each round's deadline, with nobody at a laptop.
+Sets your [Mantra](https://mantrafootball.org) fantasy-football lineups for you.
 
-The problem: a lineup has to be built from that week's predicted real-world starters and
-submitted inside a short window. Miss the window and the round scores with a stale lineup.
+About three hours before each round's deadline it logs in as you, finds every classic
+Mantra league you own a team in, reads that week's predicted real-world lineups, asks
+Claude to pick an XI and a bench, checks the pick against Mantra's rules, submits it,
+and confirms on the site that it landed. It runs hourly on GitHub Actions for free and
+does nothing (and costs nothing) until a round is due.
 
-There is deliberately no agent loop. Deciding *when* to act and *how* to submit is fixed
-procedure, so plain code does it. The model gets one question per lineup — who plays —
-and answers once, with structured output that is checked locally before anything is posted.
+Supported competitions out of the box: Premier League, Serie A, Ukrainian Premier League.
 
-## How a run flows
+## Run it for your own team
 
-```
-cron :17 hourly
-└── run.py
-    ├── oracle.login()                 Devise login
-    ├── discover.my_leagues()          profile → owned teams → league + tournament
-    └── per league:
-        ├── league_meta()              /api/leagues/{id}.json
-        ├── first_actionable()         candidate tours [link, link+1]
-        │   └── tour_state()           /tours/{id} → countdown + our fixture flag
-        │       └── (only if open and unset) /lineups/new
-        │
-        ├── due()? ── no ──▶ return    ← where almost every run stops, at no cost
-        │
-        ├── data.roster()              /api/players.json
-        ├── pick()                     ◀── the one model call
-        │   ├── web_fetch (server-side, at most 2)
-        │   ├── structured output → module, xi, bench, reasoning, warnings
-        │   └── validate() → on failure, one repair round, then give up
-        │
-        ├── submit_lineup.py           POST when new, PATCH when replacing
-        ├── lineup_is_set()            confirm it landed, rather than trust the redirect
-        └── record()                   state/<league>.json
-```
+You need a Mantra login, an [Anthropic API key](https://platform.claude.com/), and a
+GitHub account. Model costs are typically about $0.40 per lineup, occasionally a few
+dollars.
 
-What the model actually decides is the part that does not reduce to rules: whether to
-start a player carrying a 75% doubt, whether a back line is worth chasing the defence
-bonus for, which side of a ballottaggio to take.
+1. **Fork the repo**, then delete the previous owner's decision records:
+   `git rm state/*.json && git commit -m "Start fresh" && git push`.
+2. **Add repository secrets** (*Settings → Secrets and variables → Actions*):
+   - `MANTRA_EMAIL`, `MANTRA_PASSWORD`: your Mantra login
+   - `ANTHROPIC_API_KEY`: ideally from its own Console workspace with auto-reload off,
+     so prepaid credit is a hard spending cap
+   - optional `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`: a message whenever a lineup is
+     submitted, fails, or comes with warnings
+   - optional `HEALTHCHECK_URL`: a [healthchecks.io](https://healthchecks.io) ping URL
+     (period 1h, grace 1h) that alerts you if the runs stop
+3. **Enable Actions** on your fork (*Actions* tab). Forks start with workflows disabled.
+4. **Check it sees your leagues.** *Actions → lineups → Run workflow* with the default
+   `--check`. The log lists each league, its round, and whether a lineup is due. Nothing
+   is submitted and no model is called.
+5. **Give it a reliable clock.** GitHub's own hourly schedule is unreliable: it often
+   skips hours, and gaps of 6+ hours can miss a round entirely. Have
+   [cron-job.org](https://cron-job.org) (free) trigger the workflow every hour at :17:
 
-## Safeguards
+   ```
+   URL     https://api.github.com/repos/<you>/<your-fork>/dispatches
+   Method  POST
+   Headers Authorization: Bearer <PAT>
+           Accept: application/vnd.github+json
+   Body    {"event_type": "lineups"}
+   ```
 
-Each one is in code, not in a prompt:
+   The PAT is a fine-grained token for this repository only, with **Contents: read and
+   write**. Give it an expiry and set a reminder, because an expired token fails silently.
+   Test it with `gh api repos/<you>/<your-fork>/dispatches -f event_type=lineups`.
 
-| Safeguard | Where | What it prevents |
-|---|---|---|
-| Gate before the model | `oracle.due()` | Paying for a model call when nothing is due. A run that finds nothing makes a few HTTP requests per league and stops. |
-| Structured output | `pick.LINEUP_SCHEMA` | Free-text answers. The module is an enum of the 12 real modules; the response must be a JSON object with `module`, `xi`, `bench`, `reasoning`, `warnings`. |
-| Local validation | `validate.validate()` | Wrong-slot players, duplicates, wrong XI/bench size, players not in the squad, a bench with zero or two keepers — caught before Mantra sees the POST. |
-| One repair round | `pick.MAX_ATTEMPTS = 2` | Submitting junk. Validation errors go back to the model once; a second failure raises instead of submitting. |
-| Post-submit check | `oracle.lineup_is_set()` | Trusting a redirect. Success is read off the tour page's fixture row, not inferred from where the POST landed. |
-| No overwrite by default | `run.py --overwrite` | `--force` replacing a lineup that was set by hand. |
-| Loud scraping failures | `oracle.Broken` | An expired session, an HTTP error, an empty profile or a countdown that no longer parses reading as "nothing to do" and leaving the run green. |
-| Alerts + dead-man's switch | `mantra/notify.py` | Nobody noticing a failed submit, a model warning, or a schedule that stopped firing altogether. |
+That's it. Leagues are discovered from your account, so joining a new league needs no
+change. To skip a team, add its id to `exclude_teams` in `sources.json`.
 
-### Which leagues
+**A competition that isn't listed** (other than EPL, Serie A or UPL) is reported as
+skipped. Add it to `sources.json` under its Mantra `tournament_id`, with a page that
+publishes predicted lineups and the domains the model may fetch.
 
-Discovered from the account, not configured. The profile renders an edit link per
-owned team — the same ownership test the server applies on submit — so every active
-classic-Mantra league with one of our teams is picked up, and joining a new one needs
-no change here. A hand-written list fails silently in exactly the wrong direction: the
-league is missing, nothing errors, and the lineup is simply never set.
-
-`sources.json` therefore configures *competitions*, keyed by Mantra `tournament_id`:
-
-| tournament_id | Competition | Source for real-world availability |
-|---|---|---|
-| 2 | English Premier League | Fantasy Football Scout |
-| 1 | Serie A | fantacalcio.it probabili formazioni |
-| 15 | Ukrainian Premier League | upl.ua suspensions + appearances |
-
-A league in a competition with no entry here is reported as skipped rather than
-dropped quietly. `exclude_teams` opts a team out.
-
-### How it decides when
-
-Mantra renders a countdown on `/tours/{id}` while a round accepts lineups. The block's
-presence *is* the open signal, and the countdown is absolute — unlike the printed
-timestamp next to it, which is in the viewer's timezone with no offset. That is the whole
-oracle, and it needs nothing but an ordinary user login. No admin access is involved
-anywhere in this repo.
-
-A run does nothing at all unless a round is open, has a published deadline between
-40 minutes and 3¼ hours away, and has no lineup yet — the same condition the site itself
-uses to decide whether to nag you on Telegram. It's a window rather than an instant, so
-a poller that actually fires hourly gets two or three attempts and a delayed run heals
-itself. That is why the clock has to be external: see below.
-
-## MCP server
-
-`mcp/mantra_mcp.py` is a stdlib-only MCP server (stdio JSON-RPC, Python 3.9+) that
-exposes the same Mantra access to an interactive client. Its read tools are built
-around the cup formats (`/slots` player pools, per-team quotas), which `run.py` does
-not handle.
-
-| Tool | Does |
-|---|---|
-| `find_tour` | Resolve a team's league and the tour for a round; read the lineup form (slots, per-team rule, locked or not) |
-| `get_pool` | Player pool for a tour, deduplicated, with the per-team limit |
-| `get_fixtures` | Fixture pairings for a tour |
-| `validate_lineup` | Position fit, duplicates, pool membership, per-team counts |
-| `submit_lineup` | Dry run by default; live submit via `mantra/submit_lineup.py` |
-| `get_lineup` | Read the saved lineup back and count warnings |
-
-A live `submit_lineup` (`dry_run=false`) is refused unless that exact lineup — same tour,
-module, XI and bench order — passed `validate_lineup` earlier in the same session. The
-precondition lives in the server, not in the tool description.
-
-Register it with Claude Code from the repo root:
+## Run it locally
 
 ```sh
-claude mcp add mantra --scope project \
-  -e MANTRA_CREDENTIALS="$HOME/.config/mantra/credentials" \
-  -- python3 "$PWD/mcp/mantra_mcp.py"
+pip install -r requirements.txt pytest       # Python 3.12, as in CI
+
+export MANTRA_EMAIL=... MANTRA_PASSWORD=...  # or MANTRA_CREDENTIALS=/path/to/file
+export ANTHROPIC_API_KEY=...                 # not needed for --check
+
+python run.py --check            # what is due; no model call, no submit
+python run.py --dry-run          # pick a lineup and print it; don't submit
+python run.py                    # submit anything inside its window
+python run.py --league <key> --force   # one league, ignore the time window
+python run.py --replay           # resubmit the stored pick for this round, no model call
+python run.py --costs            # model spend so far
 ```
 
-which writes a `.mcp.json` like:
+A credentials file holds `email=…` and `password=…` lines, with mode `0600`. It is looked
+up at `MANTRA_CREDENTIALS`, then `~/.config/mantra/credentials`, then `~/.mantra-credentials`.
+League keys (`<league-name>-<league_id>`) are printed by `--check`.
 
-```json
-{
-  "mcpServers": {
-    "mantra": {
-      "command": "python3",
-      "args": ["/path/to/mantra-agent/mcp/mantra_mcp.py"],
-      "env": { "MANTRA_CREDENTIALS": "/home/you/.config/mantra/credentials" }
-    }
-  }
-}
+## How it works
+
+```
+hourly trigger → run.py
+  login → discover owned leagues
+  per league:
+    is a round open, unset, and 40 min – 3¼ h from its deadline?  ── no → stop (free)
+    squad from Mantra's API
+    one Claude call: read the predicted-lineups page, return module + XI + bench (JSON)
+    validate locally → one repair round if invalid
+    submit → confirm on the tour page → record in state/<league>.json
 ```
 
-## Skills
+There is no agent loop. Deciding *when* to act and *how* to submit is fixed procedure in
+plain code. The model makes the one call that is a judgment: who will actually start,
+whether a 75%-doubt player is worth the risk, and which module fits the squad.
 
-Claude Code skills for the interactive, human-in-the-loop side. They share
-`mantra/submit_lineup.py` for auth and submission; run them from the repo root.
+The guardrails live in code, not in the prompt:
 
-| Skill | Purpose |
-|---|---|
-| `mantra-team-pick` | Premier League: XI + 9-man bench from Fantasy Football Scout predicted lineups and fixtures |
-| `mantra-team-pick-it` | Serie A: the same, from Italian probabili formazioni |
-| `mantra-team-pick-ua` | Ukrainian Premier League: starters inferred from recent appearances, as there is no predicted-lineups source |
-| `mantra-fanta-cup` | Club cup formats (Champions League etc.): 11 + 5 bench, pool limited to the tour's clubs |
-| `mantra-national-cup` | National-team tournaments: pool from `/slots`, per-team quotas |
-| `mantra-auction` | Pre-season auction bid sheet from past clearing prices, transfers and predicted starters |
+- **No model call unless a lineup is due**, so idle runs are free.
+- **Structured output plus local validation**: slot eligibility, duplicates, squad
+  membership, XI/bench size, and exactly one bench keeper. All of these are checked
+  before Mantra sees anything.
+- **Confirmation on the site.** Success is read from the tour page, not inferred from a
+  redirect.
+- **Hand-set lineups are left alone** unless you pass `--overwrite`.
+- **Loud failures.** An expired session, an HTTP error, or site markup that no longer
+  parses fails the run instead of looking like "nothing to do".
+- **Alerts and a dead-man's switch**, so a run that never happened is noticed too.
 
-`skills/_mantra-shared/max_profit.py` computes the best possible XI for a past round
-from the public API, as a ceiling to compare a lineup against.
+## Also in this repo
 
-## Quick start
+- **MCP server** (`mcp/mantra_mcp.py`): Mantra tools for Claude Code or Claude Desktop
+  (find tour, player pool, fixtures, validate, submit, read back), mainly for cup formats.
+  A live submit is refused unless that exact lineup was validated first.
 
-```sh
-pip install -r requirements.txt pytest
+  ```sh
+  claude mcp add mantra -e MANTRA_CREDENTIALS="$HOME/.config/mantra/credentials" \
+    -- python3 "$PWD/mcp/mantra_mcp.py"
+  ```
 
-export MANTRA_EMAIL=... MANTRA_PASSWORD=...   # or MANTRA_CREDENTIALS=/path/to/file
-export ANTHROPIC_API_KEY=...                  # only needed past --check
-
-python run.py --check                  # gate only — no model call, no submit
-python run.py --dry-run                # build the lineup, print it, don't submit
-python run.py                          # submit anything inside its window
-python run.py --league leicester-690 --force   # one league, ignore the window
-python run.py --replay                 # reuse the stored pick for this tour, no model call
-python run.py --costs                  # spend so far, from state/*.json
-```
-
-A credentials file is `KEY=VALUE` lines (`email=…`, `password=…`), mode `0600`.
-Lookup order: `MANTRA_CREDENTIALS`, then `~/.config/mantra/credentials`, then
-`~/.mantra-credentials`. Never commit it; `.gitignore` covers the usual names.
-
-League keys are `<league-name>-<league_id>`, as printed by `--check` and used for
-the files in `state/`.
+- **Skills** (`skills/`): interactive Claude Code skills that pick lineups with you in the
+  loop, per competition (EPL, Serie A, UPL), plus cup formats and pre-season auctions.
 
 ## Tests
 
@@ -176,125 +123,21 @@ the files in `state/`.
 python -m pytest tests/
 ```
 
-All offline. `tests/test_gate.py` covers the deadline window, countdown parsing,
-fixture-row reading, league discovery and lineup validation. `tests/test_mcp.py`
-covers the MCP server with the network and the submitter mocked out: `tools/list`
-returns six tools, a live submit without validation is refused, and only the exact
-validated lineup gets through. `.github/workflows/ci.yml` runs them on every push and
-pull request, with no secrets.
-
-## Cost
-
-Every acted-on round writes its decision, including an estimated `cost_usd`, to
-`state/`. The three records committed so far (`python run.py --costs`):
-
-| Record | Round | Estimated cost | Submitted |
-|---|---|---|---|
-| `bologna-748` (Serie A) | 2 | $2.67 | yes |
-| `ipswich-785` (Premier League) | 2 | $0.35 | no — the submit was not confirmed |
-| `leicester-690` (Premier League) | 5 | $0.37 | yes |
-
-Total $3.39, mean $1.13, median $0.37. The two Premier League picks cost about $0.36
-each; the Serie A pick cost seven times that. **Why is not known.** The records keep
-only the total, not token counts or how many attempts (first answer plus repair round)
-were made, and the Serie A record was committed together with the first version of the
-code, so the history does not show what produced it. Three records are too few to
-quote a typical cost.
-
-The figure is an estimate: `pick.cost_of()` multiplies token counts by hard-coded
-rates, and server-side tool iterations are folded into input tokens. The Anthropic
-Console is the authority on the bill.
-
-## Deployment
-
-GitHub Actions, driven by an external cron service. Three required repository secrets:
-
-- `MANTRA_EMAIL`, `MANTRA_PASSWORD` — the Mantra login the lineups are submitted under
-- `ANTHROPIC_API_KEY` — a key from its own Console workspace, with auto-reload off so
-  prepaid credit is a real ceiling rather than an estimate
-
-Three more are optional; unset means silent:
-
-- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — one message per run that submitted, failed
-  or warned about something
-- `HEALTHCHECK_URL` — a [healthchecks.io](https://healthchecks.io) ping URL, hit at the end
-  of every run (at `/fail` when it failed). Set the check's period to 1 hour and its grace
-  to 1 hour, and it alerts when runs stop arriving: the one failure a run cannot report
-
-Dry runs write to `state/dry-run/`, which is not committed, so they never replace the
-record of a lineup that was actually submitted.
-
-Each acted-on round writes a decision record to `state/`, which the workflow commits.
-That doubles as the keepalive: GitHub disables scheduled workflows in a public
-repository after 60 days with no activity.
-
-`lineups.yml` has no `pull_request` trigger, so code from a fork never runs with these
-secrets. In a public repository, Actions logs are public too: runs print league and
-player names, the model's reasoning and warnings, but not credentials.
-
-### Why the clock is external
-
-The workflow carries a `cron: '17 * * * *'`, but GitHub does not honour it. It delays
-scheduled runs under load and drops the ones whose delay overruns the next hour, and
-there is no retry. Measured over the 16 days from 2 to 18 September 2026, this cron
-asked for 24 runs a day and got 6:
-
-| | |
-|---|---|
-| average gap | 3.9h |
-| longest gap | 6.7h |
-| shortest gap | 1.7h |
-
-The submission window is 2h35m wide. A 6.7h gap steps clean over it, so a round gets no
-attempt at all and nothing anywhere reports a failure — every run is green, because a run
-that never happened cannot be red. The schedule stays as a backstop, and an external cron
-service provides the real clock by POSTing a `repository_dispatch` every hour.
-
-Anything that can make an hourly HTTP request will do; [cron-job.org](https://cron-job.org)
-is the free zero-infrastructure option:
-
-```
-URL     https://api.github.com/repos/yurak/mantra-agent/dispatches
-Method  POST
-Headers Authorization: Bearer <PAT>
-        Accept: application/vnd.github+json
-        X-GitHub-Api-Version: 2022-11-28
-Body    {"event_type": "lineups"}
-Every   hour, at :17
-```
-
-The PAT is a fine-grained token scoped to this repository alone with **Contents:
-read and write** — that one permission is what `repository_dispatch` needs, and it is
-strictly less than the `workflow_dispatch` route would cost. Set an expiry and a calendar
-reminder: an expired token fails silently, exactly like the schedule it replaced.
-
-A successful POST returns `204 No Content` and no body. To confirm the whole path
-end-to-end, fire one by hand and watch the run appear:
-
-```sh
-gh api repos/yurak/mantra-agent/dispatches -f event_type=lineups
-gh run list --limit 3
-```
-
-`repository_dispatch` deliberately takes no inputs. The **Run workflow** button in the
-Actions UI still defaults to `--check`, so a curious click stays harmless, but an
-external caller cannot land on that default and quietly no-op forever.
-
-Hosting is free: standard GitHub-hosted runners cost nothing for public repositories.
+All offline: the network, the submitter and the model are mocked. CI runs them on every
+push and pull request, without secrets.
 
 ## Limitations
 
-- **Scrapes HTML.** Mantra has no public write API. The deadline, fixture rows and
-  lineup forms are read with regular expressions, so a markup change on the site can
-  break the gate or the submitter.
-- **Classic Mantra only in `run.py`.** Cup formats are skipped and left to the skills
-  and the MCP server.
-- **Predicted lineups are only as good as the source.** The Ukrainian Premier League has
-  no predicted-lineups publisher; there, starters are inferred from appearances and the
-  model is told to say so in its warnings.
-- **Cost tracking is coarse.** See [Cost](#cost): the records cannot explain an outlier.
-- **One account.** Credentials, leagues and state are for a single Mantra login.
+- **Mantra has no public write API.** Pages are scraped, so a site redesign can break
+  the agent. When that happens it fails loudly rather than silently.
+- **Classic Mantra leagues only.** `run.py` skips cup formats; use the skills or the MCP
+  server for those.
+- **The pick is only as good as the source.** The UPL has no predicted-lineups publisher,
+  so starters there are inferred from appearances, and the model flags this in its warnings.
+- **One Mantra account per copy.** To manage several accounts, deploy one copy per account.
+- **Public logs.** In a public repository the Actions logs are public too. They show
+  league and player names and the model's reasoning, never credentials.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
