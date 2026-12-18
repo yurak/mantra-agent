@@ -56,3 +56,24 @@ def test_missing_fixture_is_warned_once_per_tour(alerts):
     assert run.first_time("k", "fixture_missing", 100) is True
     assert run.first_time("k", "fixture_missing", 100) is False
     assert run.first_time("k", "fixture_missing", 101) is True
+
+
+def _at(hours):
+    import datetime as dt
+    return dt.datetime(2026, 12, 18, 12, tzinfo=dt.timezone.utc) + dt.timedelta(hours=hours)
+
+
+def test_overwrite_posts_to_a_set_lineup_before_the_deadline():
+    state = {"open": False, "already_set": True, "deadline": _at(4)}
+    assert run.can_post(state, overwrite=True, now=_at(0)) is True
+    assert run.can_post(state, overwrite=False, now=_at(0)) is False
+
+
+def test_overwrite_does_not_post_after_the_deadline():
+    state = {"open": False, "already_set": True, "deadline": _at(-1)}
+    assert run.can_post(state, overwrite=True, now=_at(0)) is False
+
+
+def test_overwrite_does_not_open_a_locked_unset_round():
+    state = {"open": False, "already_set": False, "locked": True, "deadline": _at(4)}
+    assert run.can_post(state, overwrite=True, now=_at(0)) is False
