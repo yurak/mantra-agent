@@ -33,6 +33,10 @@ class Broken(RuntimeError):
     "nothing to do" further down, and a quiet no-op is how a round gets missed.
     """
 
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
 
 def fetch(sess, path):
     """GET a page, or raise Broken. Returns (final_url, body).
@@ -44,7 +48,7 @@ def fetch(sess, path):
     if "/users/sign_in" in (final or ""):
         raise Broken(f"GET {path} landed on the sign-in page — session expired or login failed")
     if status != 200:
-        raise Broken(f"GET {path} -> HTTP {status}")
+        raise Broken(f"GET {path} -> HTTP {status}", status=status)
     return final, body
 
 
@@ -124,8 +128,8 @@ def parse_deadline(html, now=None):
     if not m:
         return None, None
     days, hours, mins = (int(g or 0) for g in m.groups())
-    if not (days or hours or mins):
-        return None, None
+    # "0m left" is a round about to lock, not a missing countdown: reading it as
+    # missing would make an open form look like broken markup.
     now = now or dt.datetime.now(dt.timezone.utc)
     deadline = now + dt.timedelta(days=days, hours=hours, minutes=mins)
     label = _DDL_VALUE.search(html)
@@ -189,8 +193,16 @@ def first_actionable(sess, meta, team_id, now=None):
     to report, even when nothing is due.
     """
     seen = []
-    for tour_id in candidate_tours(meta):
-        state = tour_state(sess, tour_id, team_id, now=now)
+    for i, tour_id in enumerate(candidate_tours(meta)):
+        try:
+            state = tour_state(sess, tour_id, team_id, now=now)
+        except Broken as exc:
+            # The next tour may simply not exist yet (the last round of a
+            # season, or a league whose tours are created late). The live
+            # tour must exist, so a 404 there is still a failure.
+            if i > 0 and exc.status == 404:
+                break
+            raise
         seen.append(state)
         is_due, why = due(state, now=now)
         if is_due:

@@ -130,3 +130,12 @@ def test_endless_pause_raises():
     client = Client(*[reply(fetch_blocks(), stop="pause_turn")] * (pick.MAX_CONTINUATIONS + 1))
     with pytest.raises(RuntimeError, match="pause"):
         run(client)
+
+
+def test_cut_off_turn_is_not_resent():
+    # A truncated turn can end mid-tool-call or mid-thinking; resending it is a 400.
+    client = Client(reply(fetch_blocks()[:1], stop="max_tokens"),
+                    reply([text(lineup_json())]))
+    run(client)
+    roles = [m["role"] for m in client.calls[1]["messages"]]
+    assert "assistant" not in roles

@@ -23,6 +23,7 @@ from mantra.validate import bench_shape
 ROOT = pathlib.Path(__file__).resolve().parent
 STATE_DIR = ROOT / "state"
 SUBMITTER = ROOT / "mantra" / "submit_lineup.py"
+ALERTS_FILE = "alerts.json"  # under STATE_DIR; not a decision record
 
 
 def ledger():
@@ -33,6 +34,8 @@ def ledger():
     """
     rows = []
     for path in sorted(STATE_DIR.glob("*.json")):
+        if path.name == ALERTS_FILE:
+            continue
         saved = json.loads(path.read_text())
         when = str(saved.get("checked_at") or "")[:7]
         rows.append((when, path.stem, saved.get("round"),
@@ -64,6 +67,22 @@ def load_leagues(sess, only=None):
         if not leagues:
             sys.exit(f"no league matches {only}")
     return leagues
+
+
+def first_time(league_key, kind, marker):
+    """True the first time (league, kind) is seen with this marker, then False.
+
+    Keeps a condition that persists across hourly runs to one alert, instead of
+    twenty-four a day. The memory is committed with the other state.
+    """
+    path = STATE_DIR / ALERTS_FILE
+    seen = json.loads(path.read_text()) if path.is_file() else {}
+    if seen.get(league_key, {}).get(kind) == marker:
+        return False
+    seen.setdefault(league_key, {})[kind] = marker
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(seen, indent=2, sort_keys=True) + "\n")
+    return True
 
 
 def replayable(league_key, tour_id):
@@ -142,7 +161,8 @@ def handle(sess, league, args, events):
         msg = (f"our fixture is on neither tour {meta['active_tour_id']} "
                f"nor {meta['active_tour_id'] + 1}")
         print(f"[{key}] ⚠ {msg}")
-        events.append((key, "warning", msg))
+        if first_time(key, "fixture_missing", meta["active_tour_id"]):
+            events.append((key, "warning", msg))
 
     if state.get("already_set") and not args.overwrite:
         # --force is about ignoring the clock, not about overwriting a lineup
@@ -211,7 +231,7 @@ def handle(sess, league, args, events):
         # A successful create redirects to the tour page with no lineup id in the
         # URL, which the submitter reads as failure. The fixture row is the
         # authority on whether the lineup is actually there.
-        _, _, html = sess.request("GET", f"/tours/{tour_id}")
+        _, html = oracle.fetch(sess, f"/tours/{tour_id}")
         ok = oracle.lineup_is_set(html, team_id) is True
         if ok:
             print(f"[{key}] submitted — lineup confirmed on the tour page")
@@ -256,14 +276,16 @@ def main():
     sys.stdout.reconfigure(line_buffering=True)
 
     events, failures = [], []
+    ok = False  # stays False if poll() is cut short by anything at all
     try:
         poll(args, events, failures)
+        ok = not failures
     finally:
         # Reached on every exit, a failed login included: the watchdog must hear
         # about a run that broke, and the person about what it did or could not do.
         if events:
             notify.telegram(notify.summary(events))
-        notify.heartbeat(ok=not failures)
+        notify.heartbeat(ok=ok)
 
     if failures:
         sys.exit(f"failed: {', '.join(failures)}")

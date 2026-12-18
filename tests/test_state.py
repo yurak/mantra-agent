@@ -52,3 +52,9 @@ def test_decision_records_token_usage():
     assert d["model_calls"] == 2
     assert d["input_tokens"] == 120 and d["output_tokens"] == 15
     assert d["cache_read_tokens"] == 950
+
+
+def test_ledger_ignores_the_alert_memory(state_dir, capsys):
+    run.first_time("k", "fixture_missing", 100)
+    run.ledger()
+    assert "no decisions recorded yet" in capsys.readouterr().out

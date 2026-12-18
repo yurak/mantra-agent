@@ -291,3 +291,23 @@ def test_fixture_present_is_not_flagged():
                         f"/tours/{TOUR + 1}": _tour(ROW_HOST_SET)})
     state, _, _ = oracle.first_actionable(sess, {"active_tour_id": TOUR}, TEAM, now=NOW)
     assert not state.get("fixture_missing")
+
+
+def test_next_tour_not_created_yet_is_not_broken():
+    # Last round of a season: tour N+1 does not exist, and that is not an error.
+    sess = FakeSession({f"/tours/{TOUR}": _tour(ROW_HOST_SET),
+                        f"/tours/{TOUR + 1}": _tour("", status=404)})
+    state, is_due, _ = oracle.first_actionable(sess, {"active_tour_id": TOUR}, TEAM, now=NOW)
+    assert not is_due and state["tour_id"] == TOUR
+
+
+def test_active_tour_404_is_still_broken():
+    sess = FakeSession({f"/tours/{TOUR}": _tour("", status=404)})
+    with pytest.raises(oracle.Broken):
+        oracle.first_actionable(sess, {"active_tour_id": TOUR}, TEAM, now=NOW)
+
+
+def test_zero_countdown_reads_as_about_to_lock():
+    html = '<div class="round-deadline-countdown">0m left</div>'
+    deadline, _ = oracle.parse_deadline(html, now=NOW)
+    assert deadline == NOW

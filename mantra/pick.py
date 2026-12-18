@@ -215,6 +215,11 @@ def _turn(client, messages, request, usage):
             messages.append({"role": "assistant", "content": list(response.content)})
         if response.stop_reason == "refusal":
             raise RuntimeError("model refused to pick a lineup")
+        if response.stop_reason == "max_tokens":
+            # A cut-off turn can end mid-tool-call or mid-thinking, and sending
+            # that back is rejected. The repair starts the turn over instead.
+            messages.pop()
+            return response
         if response.stop_reason != "pause_turn":
             return response
     raise RuntimeError(f"turn still paused after {MAX_CONTINUATIONS} continuations")
