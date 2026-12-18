@@ -23,24 +23,15 @@ import sys
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+# Runs from any clone: the slot rules live in the repo's mantra package.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 BASE = "https://mantrafootball.org"
 UA = "Mozilla/5.0 (max-profit.py)"
 
-MODULE_SLOTS = {
-    "3-4-3":   ["Por", "Dc", "Dc", "Dc", "E", "E", "M/C", "C", "W/A", "W/A", "A/Pc"],
-    "3-4-1-2": ["Por", "Dc", "Dc", "Dc", "E", "E", "M/C", "C", "T", "A/Pc", "A/Pc"],
-    "3-4-2-1": ["Por", "Dc", "Dc", "Dc", "E", "M", "M/C", "E/W", "T", "T/A", "A/Pc"],
-    "3-5-2":   ["Por", "Dc", "Dc", "Dc", "E", "M", "M/C", "C", "E/W", "A/Pc", "A/Pc"],
-    "3-5-1-1": ["Por", "Dc", "Dc", "Dc", "M", "M", "C", "E/W", "E/W", "T/A", "A/Pc"],
-    "4-3-3":   ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "C", "W/A", "W/A", "A/Pc"],
-    "4-3-1-2": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "C", "T", "A/Pc", "A/Pc"],
-    "4-4-2":   ["Por", "Dd", "Dc", "Dc", "Ds", "E", "M/C", "C", "E/W", "A/Pc", "A/Pc"],
-    "4-1-4-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "C/T", "C/T", "W", "W", "A/Pc"],
-    "4-4-1-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "C", "E/W", "E/W", "T/A", "A/Pc"],
-    "4-2-3-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "T", "T/W", "W/A", "A/Pc"],
-    "4-3-2-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "C", "T/A", "T/A", "A/Pc"],
-}
+from mantra.rules import MODULE_SLOTS, slot_accepts  # noqa: E402,F401  (one copy of the rules)
 
 
 def fetch_json(path):
@@ -74,11 +65,6 @@ def fetch_round_stat(player_id, round_number):
         "minutes": int(minutes),
         "err": None,
     }
-
-
-def slot_accepts(slot, positions):
-    """Slot like 'M/C' accepts a player whose positions_arr contains any of M, C."""
-    return bool(set(slot.split("/")) & set(positions))
 
 
 def best_assignment(slots, candidates):

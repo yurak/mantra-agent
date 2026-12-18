@@ -22,17 +22,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SUBMITTER = REPO_ROOT / "mantra" / "submit_lineup.py"
 sys.path.insert(0, str(REPO_ROOT))
 from mantra import submit_lineup as SL  # noqa: E402  (auth + submit logic live here)
+from mantra.rules import SLOT_ACCEPT, slot_accepts  # noqa: E402,F401  (one copy of the rules)
 
 ALL_POSITIONS = ["Por", "Dc", "Dd", "Ds", "E", "M", "C", "W", "T", "A", "Pc"]
-
-# Which player position tags satisfy a given lineup slot token.
-SLOT_ACCEPT = {
-    "Por": {"Por"}, "Dc": {"Dc"}, "Dd": {"Dd"}, "Ds": {"Ds"},
-    "E": {"Dd", "Ds", "E"}, "M": {"M"}, "C": {"C"}, "M/C": {"M", "C"},
-    "W": {"W"}, "T": {"T"}, "A": {"A"}, "Pc": {"Pc"},
-    "W/A": {"W", "A"}, "A/Pc": {"A", "Pc"}, "E/W": {"Dd", "Ds", "E", "W"},
-    "T/A": {"T", "A"}, "T/W": {"T", "W"}, "C/T": {"C", "T"}, "T/W/A": {"T", "W", "A"},
-}
 
 # ---------------------------------------------------------------- auth + http
 _sess = None
@@ -183,9 +175,8 @@ def t_validate_lineup(tour_id, module, xi, bench):
     for i, pid in enumerate(xi):
         if pid in pool and i < len(slots):
             tok = slots[i]
-            acc = SLOT_ACCEPT.get(tok, {tok})
             parr = set(pool[pid]["position_arr"])
-            if not (acc & parr):
+            if not slot_accepts(tok, parr):
                 errors.append(f"slot {i} ({tok}) <- {pool[pid]['name']} {sorted(parr)}: position mismatch")
     cnt = Counter(pool[pid]["team"] for pid in allids if pid in pool)
     if per_team is not None:

@@ -41,26 +41,11 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36")
 BASE = "https://mantrafootball.org"
 
-MODULE_MAP = {
-    "3-4-3": 1, "3-4-1-2": 2, "3-4-2-1": 3, "3-5-2": 4, "3-5-1-1": 5,
-    "4-3-3": 6, "4-3-1-2": 7, "4-4-2": 8, "4-1-4-1": 9, "4-4-1-1": 10,
-    "4-2-3-1": 11, "4-3-2-1": 12,
-}
-
-MODULE_SLOTS = {
-    "3-4-3":   ["Por", "Dc", "Dc", "Dc", "E", "E", "M/C", "C", "W/A", "W/A", "A/Pc"],
-    "3-4-1-2": ["Por", "Dc", "Dc", "Dc", "E", "E", "M/C", "C", "T", "A/Pc", "A/Pc"],
-    "3-4-2-1": ["Por", "Dc", "Dc", "Dc", "E", "M", "M/C", "E/W", "T", "T/A", "A/Pc"],
-    "3-5-2":   ["Por", "Dc", "Dc", "Dc", "E", "M", "M/C", "C", "E/W", "A/Pc", "A/Pc"],
-    "3-5-1-1": ["Por", "Dc", "Dc", "Dc", "M", "M", "C", "E/W", "E/W", "T/A", "A/Pc"],
-    "4-3-3":   ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "C", "W/A", "W/A", "A/Pc"],
-    "4-3-1-2": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "C", "T", "A/Pc", "A/Pc"],
-    "4-4-2":   ["Por", "Dd", "Dc", "Dc", "Ds", "E", "M/C", "C", "E/W", "A/Pc", "A/Pc"],
-    "4-1-4-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "C/T", "C/T", "W", "W", "A/Pc"],
-    "4-4-1-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "C", "E/W", "E/W", "T/A", "A/Pc"],
-    "4-2-3-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "T", "T/W", "W/A", "A/Pc"],
-    "4-3-2-1": ["Por", "Dd", "Dc", "Dc", "Ds", "M", "M/C", "C", "T/A", "T/A", "A/Pc"],
-}
+try:
+    from .rules import MODULE_MAP, MODULE_SLOTS
+except ImportError:  # run as a script: no parent package
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from mantra.rules import MODULE_MAP, MODULE_SLOTS
 
 DEFAULT_CRED_PATHS = [
     Path.home() / ".config" / "mantra" / "credentials",
