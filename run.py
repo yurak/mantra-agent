@@ -17,12 +17,13 @@ import pathlib
 import subprocess
 import sys
 
-from mantra import data, discover, oracle
+from mantra import data, discover, notify, oracle
 from mantra.validate import bench_shape
 
 ROOT = pathlib.Path(__file__).resolve().parent
 STATE_DIR = ROOT / "state"
 SUBMITTER = ROOT / "mantra" / "submit_lineup.py"
+ALERTS_FILE = "alerts.json"  # under STATE_DIR; not a decision record
 
 
 def ledger():
@@ -33,6 +34,8 @@ def ledger():
     """
     rows = []
     for path in sorted(STATE_DIR.glob("*.json")):
+        if path.name == ALERTS_FILE:
+            continue
         saved = json.loads(path.read_text())
         when = str(saved.get("checked_at") or "")[:7]
         rows.append((when, path.stem, saved.get("round"),
@@ -66,6 +69,22 @@ def load_leagues(sess, only=None):
     return leagues
 
 
+def first_time(league_key, kind, marker):
+    """True the first time (league, kind) is seen with this marker, then False.
+
+    Keeps a condition that persists across hourly runs to one alert, instead of
+    twenty-four a day. The memory is committed with the other state.
+    """
+    path = STATE_DIR / ALERTS_FILE
+    seen = json.loads(path.read_text()) if path.is_file() else {}
+    if seen.get(league_key, {}).get(kind) == marker:
+        return False
+    seen.setdefault(league_key, {})[kind] = marker
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(seen, indent=2, sort_keys=True) + "\n")
+    return True
+
+
 def replayable(league_key, tour_id):
     """A previously computed pick for this exact tour, if we have one."""
     path = STATE_DIR / f"{league_key}.json"
@@ -79,9 +98,12 @@ def replayable(league_key, tour_id):
     return saved
 
 
-def record(league_key, payload):
-    STATE_DIR.mkdir(exist_ok=True)
-    path = STATE_DIR / f"{league_key}.json"
+def record(league_key, payload, dry_run):
+    """Write a decision. A dry run goes to state/dry-run/, never over the live
+    record: that file is what --replay resubmits and what the ledger bills."""
+    folder = STATE_DIR / "dry-run" if dry_run else STATE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{league_key}.json"
     path.write_text(json.dumps(payload, indent=2, default=str) + "\n")
     return path
 
@@ -100,7 +122,8 @@ def submit(team_id, tour_id, module, xi, bench, live):
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
-def _decision(state, tour_id, round_number, result, spend, submitted, dry_run):
+def _decision(state, tour_id, round_number, result, spend, submitted, dry_run, usage=()):
+    tokens = lambda field: sum(getattr(u, field, 0) or 0 for u in usage)  # noqa: E731
     return {
         "checked_at": dt.datetime.now(dt.timezone.utc),
         "tour_id": tour_id, "round": round_number,
@@ -109,10 +132,17 @@ def _decision(state, tour_id, round_number, result, spend, submitted, dry_run):
         "reasoning": result["reasoning"], "warnings": result["warnings"],
         "submitted": submitted, "dry_run": dry_run,
         "cost_usd": round(spend, 4),
+        # Enough to explain an expensive round after the fact: a repair round
+        # or a resumed pause shows up as extra calls, a fallback fetch as input.
+        "model_calls": len(usage),
+        "input_tokens": tokens("input_tokens"),
+        "output_tokens": tokens("output_tokens"),
+        "cache_read_tokens": tokens("cache_read_input_tokens"),
+        "cache_write_tokens": tokens("cache_creation_input_tokens"),
     }
 
 
-def handle(sess, league, args):
+def handle(sess, league, args, events):
     key, team_id = league["key"], league["team_id"]
     meta = oracle.league_meta(sess, league["league_id"])
     league = {**league, **{k: meta[k] for k in ("min_avg_def_score", "max_avg_def_score")}}
@@ -127,6 +157,12 @@ def handle(sess, league, args):
 
     when = f", deadline {state['deadline_label']}" if state["deadline_label"] else ""
     print(f"[{key}] round {round_number} tour {tour_id}{when}: {why}")
+    if state.get("fixture_missing"):
+        msg = (f"our fixture is on neither tour {meta['active_tour_id']} "
+               f"nor {meta['active_tour_id'] + 1}")
+        print(f"[{key}] ⚠ {msg}")
+        if first_time(key, "fixture_missing", meta["active_tour_id"]):
+            events.append((key, "warning", msg))
 
     if state.get("already_set") and not args.overwrite:
         # --force is about ignoring the clock, not about overwriting a lineup
@@ -167,9 +203,11 @@ def handle(sess, league, args):
     print(f"[{key}] {result['reasoning']}")
     for w in result["warnings"]:
         print(f"[{key}] ⚠ {w}")
+        events.append((key, "warning", w))
     gaps = bench_shape(result["bench"], roster_rows)
     if gaps:
         print(f"[{key}] ⚠ bench does not cover: {', '.join(gaps)}")
+        events.append((key, "warning", f"bench does not cover: {', '.join(gaps)}"))
 
     from mantra.pick import cost_of
     spend = cost_of(usage)
@@ -180,7 +218,8 @@ def handle(sess, league, args):
         # so there is nothing to post to. The pick itself is still recorded.
         print(f"[{key}] tour is not open — pick recorded, nothing submitted")
         record(key, _decision(state, tour_id, round_number, result, spend,
-                              submitted=False, dry_run=True))
+                              submitted=False, dry_run=True, usage=usage),
+               dry_run=True)
         return True
 
     code, output = submit(team_id, tour_id, result["module"],
@@ -192,15 +231,21 @@ def handle(sess, league, args):
         # A successful create redirects to the tour page with no lineup id in the
         # URL, which the submitter reads as failure. The fixture row is the
         # authority on whether the lineup is actually there.
-        _, _, html = sess.request("GET", f"/tours/{tour_id}")
+        _, html = oracle.fetch(sess, f"/tours/{tour_id}")
         ok = oracle.lineup_is_set(html, team_id) is True
         if ok:
             print(f"[{key}] submitted — lineup confirmed on the tour page")
+            events.append((key, "submitted",
+                           f"round {round_number}: {result['module']}, confirmed on the tour page"))
         else:
-            print(f"[{key}] SUBMIT FAILED: {output.splitlines()[-1] if output else ''}")
+            last = output.splitlines()[-1] if output else ""
+            print(f"[{key}] SUBMIT FAILED: {last}")
+            events.append((key, "failed", f"round {round_number}: submit failed: {last}"))
 
     record(key, _decision(state, tour_id, round_number, result, spend,
-                          submitted=ok and not args.dry_run, dry_run=args.dry_run))
+                          submitted=ok and not args.dry_run, dry_run=args.dry_run,
+                          usage=usage),
+           dry_run=args.dry_run)
     return ok
 
 
@@ -230,18 +275,39 @@ def main():
     # error from a failed league appears above the lines that led to it.
     sys.stdout.reconfigure(line_buffering=True)
 
-    sess = oracle.login()
-    failures = []
-    for league in load_leagues(sess, args.league):
-        try:
-            if not handle(sess, league, args):
-                failures.append(league["key"])
-        except Exception as exc:  # noqa: BLE001 - one bad league must not stop the rest
-            print(f"[{league['key']}] ERROR: {exc}", file=sys.stderr)
-            failures.append(league["key"])
+    events, failures = [], []
+    ok = False  # stays False if poll() is cut short by anything at all
+    try:
+        poll(args, events, failures)
+        ok = not failures
+    finally:
+        # Reached on every exit, a failed login included: the watchdog must hear
+        # about a run that broke, and the person about what it did or could not do.
+        if events:
+            notify.telegram(notify.summary(events))
+        notify.heartbeat(ok=ok)
 
     if failures:
         sys.exit(f"failed: {', '.join(failures)}")
+
+
+def poll(args, events, failures):
+    try:
+        sess = oracle.login()
+        leagues = load_leagues(sess, args.league)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - login exits on bad credentials
+        print(f"ERROR: {exc}", file=sys.stderr)
+        events.append(("run", "failed", f"could not log in or list leagues: {exc}"))
+        failures.append("login")
+        return
+    for league in leagues:
+        try:
+            if not handle(sess, league, args, events):
+                failures.append(league["key"])
+        except Exception as exc:  # noqa: BLE001 - one bad league must not stop the rest
+            print(f"[{league['key']}] ERROR: {exc}", file=sys.stderr)
+            events.append((league["key"], "failed", str(exc)))
+            failures.append(league["key"])
 
 
 if __name__ == "__main__":

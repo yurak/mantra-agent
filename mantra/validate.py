@@ -6,18 +6,7 @@ anyway, so catching it locally turns a failed submit into a retry.
 
 from collections import Counter
 
-from .submit_lineup import MODULE_SLOTS
-
-# Which real positions may fill a module slot token.
-SLOT_ACCEPT = {
-    "Por": {"Por"},
-    "Dc": {"Dc"}, "Dd": {"Dd"}, "Ds": {"Ds"},
-    "E": {"E"}, "M": {"M"}, "C": {"C"},
-    "W": {"W"}, "T": {"T"}, "A": {"A"}, "Pc": {"Pc"},
-    "W/A": {"W", "A"}, "A/Pc": {"A", "Pc"}, "E/W": {"Dd", "Ds", "E", "W"},
-    "T/A": {"T", "A"}, "T/W": {"T", "W"}, "C/T": {"C", "T"},
-    "M/C": {"M", "C"}, "T/W/A": {"T", "W", "A"},
-}
+from .rules import MODULE_SLOTS, SLOT_ACCEPT, slot_accepts
 
 XI_SIZE = 11
 BENCH_SIZE = 9  # classic Mantra; Lineup::MAX_PLAYERS = 20
@@ -54,9 +43,8 @@ def validate(module, xi, bench, players):
         if not player:
             continue
         token = slots[i]
-        accepted = SLOT_ACCEPT.get(token, {token})
         actual = set(player.get("position_ital_arr") or [])
-        if not (accepted & actual):
+        if not slot_accepts(token, actual):
             name = player.get("name")
             errors.append(
                 f"slot {i + 1} of {module} wants {token}, "

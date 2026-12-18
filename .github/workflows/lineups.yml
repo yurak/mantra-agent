@@ -52,6 +52,10 @@ jobs:
           MANTRA_EMAIL: ${{ secrets.MANTRA_EMAIL }}
           MANTRA_PASSWORD: ${{ secrets.MANTRA_PASSWORD }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional: alerts and the dead-man's switch. Unset means silent.
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
           # Passed through the environment, never spliced into the script text:
           # an input interpolated with ${{ }} is shell code, not an argument.
           EXTRA_ARGS: ${{ github.event.inputs.extra_args }}
@@ -68,7 +72,15 @@ jobs:
             git config user.email 'mantra-agent@users.noreply.github.com'
             git add state/
             git commit -m "lineups: $(date -u '+%Y-%m-%d %H:%M UTC')"
-            git push
+            # A push to master during the run must not lose a record of a
+            # lineup that was already submitted: rebase onto it and retry.
+            for attempt in 1 2 3; do
+              git pull --rebase --quiet && git push && exit 0
+              echo "push attempt $attempt failed; retrying"
+              git rebase --abort 2>/dev/null || true
+              sleep $((attempt * 5))
+            done
+            exit 1
           else
             echo "no lineup decisions this run"
           fi

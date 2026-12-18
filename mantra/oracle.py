@@ -26,6 +26,32 @@ _MATCH_ITEM = re.compile(
 _LINEUP_SET = re.compile(r'round-lineup-set(?=["\s>])')
 
 
+class Broken(RuntimeError):
+    """The site did not look the way this code expects.
+
+    Raised instead of returning a state, because every such state reads as
+    "nothing to do" further down, and a quiet no-op is how a round gets missed.
+    """
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def fetch(sess, path):
+    """GET a page, or raise Broken. Returns (final_url, body).
+
+    An expired session does not error: it follows the redirect to the sign-in
+    page and gets a 200, so the final URL is checked as well as the status.
+    """
+    status, final, body = sess.request("GET", path)
+    if "/users/sign_in" in (final or ""):
+        raise Broken(f"GET {path} landed on the sign-in page — session expired or login failed")
+    if status != 200:
+        raise Broken(f"GET {path} -> HTTP {status}", status=status)
+    return final, body
+
+
 def lineup_is_set(html, team_id):
     """Read our own lineup status straight off the tour page's fixture row.
 
@@ -58,9 +84,7 @@ def login():
 
 
 def get_json(sess, path):
-    status, _, body = sess.request("GET", path)
-    if status != 200:
-        raise RuntimeError(f"GET {path} -> HTTP {status}")
+    _, body = fetch(sess, path)
     return json.loads(body)
 
 
@@ -104,8 +128,8 @@ def parse_deadline(html, now=None):
     if not m:
         return None, None
     days, hours, mins = (int(g or 0) for g in m.groups())
-    if not (days or hours or mins):
-        return None, None
+    # "0m left" is a round about to lock, not a missing countdown: reading it as
+    # missing would make an open form look like broken markup.
     now = now or dt.datetime.now(dt.timezone.utc)
     deadline = now + dt.timedelta(days=days, hours=hours, minutes=mins)
     label = _DDL_VALUE.search(html)
@@ -129,26 +153,33 @@ def tour_state(sess, tour_id, team_id, now=None):
         "belongs_to_team": False,
     }
 
-    status, _, html = sess.request("GET", f"/tours/{tour_id}")
-    if status != 200:
-        state["error"] = f"/tours/{tour_id} -> HTTP {status}"
-        return state
+    _, html = fetch(sess, f"/tours/{tour_id}")
     state["deadline"], state["deadline_label"] = parse_deadline(html, now=now)
     state["already_set"] = lineup_is_set(html, team_id)
     state["belongs_to_team"] = state["already_set"] is not None
 
-    if state["deadline"] is None:
-        state["not_started"] = True
-        return state
-    if state["already_set"]:
+    if not state["belongs_to_team"] or state["already_set"]:
+        # Nothing to probe: the fixture is not ours, or the lineup is in place.
+        state["not_started"] = state["deadline"] is None
         return state
 
-    # Only now is the form worth asking for. It renders when the round accepts
-    # lineups AND the team is ours; a redirect at this point means one of those
-    # is false, and since we already know a lineup does not exist, it is a lock
-    # or an ownership problem rather than a duplicate.
-    _, final, _ = sess.request("GET", f"/teams/{team_id}/lineups/new?tour_id={tour_id}")
-    if "/lineups/new" in final:
+    # Our fixture is here and unset. The lineup form renders when the round
+    # accepts lineups AND the team is ours; a redirect means one of those is
+    # false, and since no lineup exists, it is a lock or an ownership problem.
+    final, _ = fetch(sess, f"/teams/{team_id}/lineups/new?tour_id={tour_id}")
+    form_open = "/lineups/new" in final
+
+    if state["deadline"] is None:
+        if form_open:
+            # The countdown is the only clock we have. A form that accepts a
+            # lineup with no countdown on the page means the markup moved, and
+            # "round not opened yet" would be repeated until the round is lost.
+            raise Broken(f"tour {tour_id}: lineup form is open but no countdown "
+                         "was parsed — has the tour page markup changed?")
+        state["not_started"] = True
+        return state
+
+    if form_open:
         state["open"] = True
     else:
         state["locked"] = True
@@ -162,8 +193,16 @@ def first_actionable(sess, meta, team_id, now=None):
     to report, even when nothing is due.
     """
     seen = []
-    for tour_id in candidate_tours(meta):
-        state = tour_state(sess, tour_id, team_id, now=now)
+    for i, tour_id in enumerate(candidate_tours(meta)):
+        try:
+            state = tour_state(sess, tour_id, team_id, now=now)
+        except Broken as exc:
+            # The next tour may simply not exist yet (the last round of a
+            # season, or a league whose tours are created late). The live
+            # tour must exist, so a 404 there is still a failure.
+            if i > 0 and exc.status == 404:
+                break
+            raise
         seen.append(state)
         is_due, why = due(state, now=now)
         if is_due:
@@ -172,6 +211,11 @@ def first_actionable(sess, meta, team_id, now=None):
         if state["open"]:
             return state, is_due, why
     state = seen[0]
+    if not any(st["belongs_to_team"] for st in seen):
+        # Neither tour carries our fixture. Either the round handover is not
+        # where candidate_tours expects, or the fixture-row markup changed;
+        # both leave this league without a lineup, so it is surfaced.
+        state["fixture_missing"] = True
     return state, *due(state, now=now)
 
 

@@ -1,1 +1,1 @@
-anthropic>=1.0
+anthropic>=2.22  # top-level cache_control and output_config

@@ -15,5 +15,11 @@ credentials.*
 cookies.txt
 *.cookies
 
+# Dry-run picks are local experiments, not decisions
+state/dry-run/
+
+# Plan-execution scratch
+.superpowers/
+
 # OS / editor
 .DS_Store
