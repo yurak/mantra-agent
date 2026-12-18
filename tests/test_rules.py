@@ -50,3 +50,33 @@ def test_every_caller_reads_the_shared_tables():
     mp = _load(ROOT / "skills" / "_mantra-shared" / "max_profit.py", "max_profit_rules")
     assert mp.MODULE_SLOTS is rules.MODULE_SLOTS
     assert mp.slot_accepts("E", ["Dd"])
+
+
+class _FakeSession:
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def request(self, method, path, data=None):
+        self.asked.append(path)
+        return (200, path, self.pages[path]) if path in self.pages else (404, path, "")
+
+
+def test_existing_lineup_is_found_through_the_fixture_not_a_neighbour():
+    from mantra import submit_lineup as SL
+    # Match 11 is a neighbour whose window also reaches team 7; only match 12
+    # carries a lineup link for team 7.
+    tour = ('<a href="/matches/11"></a><a href="/teams/3"></a><a href="/teams/4"></a>'
+            '<a href="/matches/12"></a><a href="/teams/7"></a><a href="/teams/70"></a>')
+    sess = _FakeSession({
+        "/tours/5": tour,
+        "/matches/11": '<a href="/teams/3/lineups/900/edit">',
+        "/matches/12": '<a href="/teams/70/lineups/901/edit"><a href="/teams/7/lineups/902/edit">',
+    })
+    assert SL.lineup_id_on_tour(sess, 7, 5) == "902"
+
+
+def test_no_lineup_on_the_fixture_means_create():
+    from mantra import submit_lineup as SL
+    sess = _FakeSession({"/tours/5": '<a href="/matches/12"></a><a href="/teams/7"></a>',
+                         "/matches/12": "<p>no lineups yet</p>"})
+    assert SL.lineup_id_on_tour(sess, 7, 5) is None
