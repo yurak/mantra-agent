@@ -8,7 +8,7 @@ reduced to per-tournament sources — which change far less often than leagues d
 
 import re
 
-from .oracle import get_json
+from .oracle import Broken, fetch, get_json
 
 _PROFILE = re.compile(r'href="/users/(\d+)"')
 _OWNED_TEAM = re.compile(r'href="/teams/(\d+)/edit"')
@@ -22,10 +22,10 @@ def _slug(league_name, league_id):
 
 
 def my_user_id(sess):
-    _, _, html = sess.request("GET", "/")
+    _, html = fetch(sess, "/")
     m = _PROFILE.search(html)
     if not m:
-        raise RuntimeError("could not find the profile link — is the session logged in?")
+        raise Broken("could not find the profile link — is the session logged in?")
     return int(m.group(1))
 
 
@@ -33,8 +33,13 @@ def my_team_ids(sess, user_id=None):
     """Teams this account owns. The profile renders an edit link per owned team,
     which is exactly the ownership test the server applies on submit."""
     user_id = user_id or my_user_id(sess)
-    _, _, html = sess.request("GET", f"/users/{user_id}")
-    return sorted({int(t) for t in _OWNED_TEAM.findall(html)})
+    _, html = fetch(sess, f"/users/{user_id}")
+    teams = sorted({int(t) for t in _OWNED_TEAM.findall(html)})
+    if not teams:
+        # An account with no teams is not a state this agent runs in; a profile
+        # whose markup moved is. Either way, an empty run must not look green.
+        raise Broken(f"no owned teams found on /users/{user_id} — profile markup changed?")
+    return teams
 
 
 def my_leagues(sess, sources, exclude_teams=()):

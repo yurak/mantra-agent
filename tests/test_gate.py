@@ -198,3 +198,96 @@ def test_finds_owned_teams_from_the_profile_markup():
             '<a href="/teams/5008/edit">Edit team</a>'
             '<a href="/teams/4619">someone else\'s team</a>')
     assert discover._OWNED_TEAM.findall(html) == ["23", "5008"]
+
+
+# --- scraping failures must be loud -----------------------------------------
+
+import pytest  # noqa: E402
+
+TEAM = 7
+TOUR = 23520
+
+
+class FakeSession:
+    """Maps a path to (status, final_url, html). Unmapped paths are a test bug."""
+
+    def __init__(self, pages):
+        self.pages = pages
+        self.seen = []
+
+    def request(self, method, path, data=None):
+        self.seen.append(path)
+        return self.pages[path]
+
+
+def _tour(html, status=200, final=None):
+    return (status, final or f"https://mantrafootball.org/tours/{TOUR}", html)
+
+
+FORM = f"/teams/{TEAM}/lineups/new?tour_id={TOUR}"
+
+
+def test_http_error_is_broken():
+    sess = FakeSession({f"/tours/{TOUR}": _tour("", status=502)})
+    with pytest.raises(oracle.Broken, match="502"):
+        oracle.tour_state(sess, TOUR, TEAM, now=NOW)
+
+
+def test_sign_in_redirect_is_broken():
+    # An expired session follows the redirect to the sign-in page and gets a 200.
+    sess = FakeSession({f"/tours/{TOUR}": _tour(
+        "<form>sign in</form>", final="https://mantrafootball.org/users/sign_in")})
+    with pytest.raises(oracle.Broken, match="sign"):
+        oracle.tour_state(sess, TOUR, TEAM, now=NOW)
+
+
+def test_open_form_without_countdown_is_broken():
+    # The form accepts a lineup, yet no countdown parsed: the markup changed.
+    sess = FakeSession({
+        f"/tours/{TOUR}": _tour(ROW_HOST_UNSET),
+        FORM: (200, "https://mantrafootball.org" + FORM, "<form></form>"),
+    })
+    with pytest.raises(oracle.Broken, match="countdown"):
+        oracle.tour_state(sess, TOUR, TEAM, now=NOW)
+
+
+def test_unopened_round_still_reads_not_started():
+    sess = FakeSession({
+        f"/tours/{TOUR}": _tour(ROW_HOST_UNSET),
+        FORM: (200, f"https://mantrafootball.org/tours/{TOUR}", ""),
+    })
+    state = oracle.tour_state(sess, TOUR, TEAM, now=NOW)
+    assert state["not_started"] and not state["open"]
+
+
+def test_get_json_on_sign_in_redirect_is_broken():
+    sess = FakeSession({"/api/leagues/1.json": (
+        200, "https://mantrafootball.org/users/sign_in", "<html>")})
+    with pytest.raises(oracle.Broken):
+        oracle.get_json(sess, "/api/leagues/1.json")
+
+
+def test_no_owned_teams_is_broken():
+    sess = FakeSession({"/users/5": (200, "https://mantrafootball.org/users/5",
+                                     "<div>no edit links</div>")})
+    with pytest.raises(oracle.Broken, match="no owned teams"):
+        discover.my_team_ids(sess, user_id=5)
+
+
+def test_fixture_missing_on_both_tours_is_flagged():
+    other = ROW_HOST_SET.replace('href="/teams/7"', 'href="/teams/8"')
+    sess = FakeSession({
+        f"/tours/{TOUR}": _tour(OPEN_TOUR_HTML + other),
+        f"/tours/{TOUR + 1}": _tour(other),
+    })
+    state, is_due, _ = oracle.first_actionable(
+        sess, {"active_tour_id": TOUR}, TEAM, now=NOW)
+    assert not is_due
+    assert state["fixture_missing"] is True
+
+
+def test_fixture_present_is_not_flagged():
+    sess = FakeSession({f"/tours/{TOUR}": _tour(OPEN_TOUR_HTML + ROW_HOST_SET),
+                        f"/tours/{TOUR + 1}": _tour(ROW_HOST_SET)})
+    state, _, _ = oracle.first_actionable(sess, {"active_tour_id": TOUR}, TEAM, now=NOW)
+    assert not state.get("fixture_missing")

@@ -127,6 +127,9 @@ def handle(sess, league, args):
 
     when = f", deadline {state['deadline_label']}" if state["deadline_label"] else ""
     print(f"[{key}] round {round_number} tour {tour_id}{when}: {why}")
+    if state.get("fixture_missing"):
+        print(f"[{key}] ⚠ our fixture is on neither tour {meta['active_tour_id']} "
+              f"nor {meta['active_tour_id'] + 1}")
 
     if state.get("already_set") and not args.overwrite:
         # --force is about ignoring the clock, not about overwriting a lineup
